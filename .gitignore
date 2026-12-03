@@ -1,14 +1,10 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-# Custom ignores
+# Agent stuff
 .notes/
 .agents/
-AGENTS.md
-CONTEXT.md
-TREE.md
-ACTIVE_TASK.md
-SOP.md
-PROGRESS.md
-BOOTSTRAP.md
+BOOTSTRAP_ANTIGRAVITY.md
+# Environment stuff
 builds/
+.env
