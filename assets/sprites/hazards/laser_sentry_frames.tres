@@ -1,0 +1,58 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://bhwkqywumr1sw"]
+
+[ext_resource type="Texture2D" uid="uid://cea6431c0skxw" path="res://assets/sprites/hazards/laser_sentry.png" id="1_klyfy"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_fxw1k"]
+atlas = ExtResource("1_klyfy")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_eekx0"]
+atlas = ExtResource("1_klyfy")
+region = Rect2(48, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_m1id4"]
+atlas = ExtResource("1_klyfy")
+region = Rect2(32, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_idpbg"]
+atlas = ExtResource("1_klyfy")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_fxw1k")
+}],
+"loop": 1,
+"name": &"aim",
+"speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_eekx0")
+}],
+"loop": 1,
+"name": &"disabled",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_m1id4")
+}],
+"loop": 1,
+"name": &"fire",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_idpbg")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 4.0
+}]

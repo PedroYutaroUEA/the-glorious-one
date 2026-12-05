@@ -1,16 +1,27 @@
 class_name WorldController
 extends Node2D
 
-@export var initial_room_id: StringName = &"room_test_a"
+const TS_SECTOR_1: TileSet = preload("res://world/tileset_sector1.tres")
+const TS_SECTOR_2: TileSet = preload("res://world/tileset_sector2.tres")
+const TS_SECTOR_3: TileSet = preload("res://world/tileset_sector3.tres")
+const SCENE_LASER_SENTRY: PackedScene = preload("res://entities/hazards/laser_sentry.tscn")
+const SCENE_TRACKING_SENTRY: PackedScene = preload("res://entities/hazards/tracking_laser_sentry.tscn")
+const SCENE_MOB_PROJECTILE: PackedScene = preload("res://entities/hazards/mob_projectile.tscn")
+
+@export var initial_room_id: StringName = &"sector_1"
 @export var transition_cooldown_sec: float = 0.22
 @export var respawn_delay_sec: float = 0.6
 
+@onready var _sector_parallax: SectorParallax = $SectorParallax
+@onready var _weather_controller: WeatherController = $WeatherController
+@onready var _guide_overlay: GuideOverlay = $GuideOverlay
 @onready var _rooms_container: Node2D = $Rooms
 @onready var _player: Player = $Player
 @onready var _camera: RoomCamera = $RoomCamera
 @onready var _debug_label: Label = $DebugCanvas/DebugLabel
 
 var _rooms: Dictionary = {}
+var _room_order: Array[StringName] = [&"sector_1", &"sector_2", &"sector_3"]
 var _active_room: BaseRoom = null
 var _transition_cooldown: float = 0.0
 var _latest_hp: float = 100.0
@@ -20,7 +31,7 @@ var _latest_max_stamina: float = 100.0
 
 
 func _ready() -> void:
-	_build_block1_sandbox_rooms()
+	_build_block2_mockup_rooms()
 	_register_rooms()
 
 	_camera.follow_target = _player
@@ -45,6 +56,51 @@ func _process(delta: float) -> void:
 	_update_debug_hud()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	var key_event: InputEventKey = event as InputEventKey
+	if key_event == null or not key_event.pressed or key_event.echo:
+		return
+
+	match key_event.keycode:
+		KEY_1:
+			_sector_parallax.set_preview_climate(1)
+			_guide_overlay.set_preview_climate(1)
+		KEY_2:
+			_sector_parallax.set_preview_climate(2)
+			_guide_overlay.set_preview_climate(2)
+		KEY_3:
+			_sector_parallax.set_preview_climate(3)
+			_guide_overlay.set_preview_climate(3)
+		KEY_P:
+			spawn_test_projectile()
+		KEY_TAB:
+			_jump_to_next_sector()
+
+
+func spawn_test_projectile() -> void:
+	if _active_room == null:
+		return
+	var proj: MobProjectile = SCENE_MOB_PROJECTILE.instantiate() as MobProjectile
+	if proj == null:
+		return
+	_active_room.entities_container.add_child(proj)
+	var dir_x: float = -float(_player.facing_direction)
+	var spawn_pos: Vector2 = _player.global_position + Vector2(float(_player.facing_direction) * 110.0, -12.0)
+	proj.launch(spawn_pos, Vector2(dir_x, 0.0), 150.0)
+
+
+func _jump_to_next_sector() -> void:
+	if _active_room == null or _camera.is_transitioning():
+		return
+	var current_idx: int = _room_order.find(_active_room.room_id)
+	var next_idx: int = (current_idx + 1) % _room_order.size()
+	var next_room: BaseRoom = _rooms.get(_room_order[next_idx], null) as BaseRoom
+	if next_room == null:
+		return
+	_transition_cooldown = transition_cooldown_sec
+	_enter_room(next_room, next_room.get_spawn_position(&"default"), false)
+
+
 func _register_rooms() -> void:
 	_rooms.clear()
 	for child: Node in _rooms_container.get_children():
@@ -56,56 +112,144 @@ func _register_rooms() -> void:
 		room.transition_triggered.connect(_on_room_transition_triggered)
 
 
-func _build_block1_sandbox_rooms() -> void:
-	var room_a: BaseRoom = _rooms_container.get_node_or_null(^"RoomTestA") as BaseRoom
-	var room_b: BaseRoom = _rooms_container.get_node_or_null(^"RoomTestB") as BaseRoom
+func _build_block2_mockup_rooms() -> void:
+	var room_s1: BaseRoom = _rooms_container.get_node_or_null(^"RoomSector1") as BaseRoom
+	var room_s2: BaseRoom = _rooms_container.get_node_or_null(^"RoomSector2") as BaseRoom
+	var room_s3: BaseRoom = _rooms_container.get_node_or_null(^"RoomSector3") as BaseRoom
 
-	if room_a != null:
-		room_a.paint_rect(room_a.background_layer, Vector2i(0, 0), Vector2i(80, 45), BaseRoom.TILE_BACKGROUND)
-		# Ceiling, left wall, and right wall with 10-tile doorway (y=28..37)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(0, 0), Vector2i(80, 3), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(0, 3), Vector2i(2, 42), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(78, 3), Vector2i(2, 25), BaseRoom.TILE_SOLID)
-		# Main floor (y=38..44) with a 10-tile shallow water basin at x=34..43, y=38..40
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(0, 38), Vector2i(80, 7), BaseRoom.TILE_SOLID)
-		room_a.clear_rect(room_a.terrain_layer, Vector2i(34, 38), Vector2i(10, 3))
-		room_a.paint_rect(room_a.hazard_layer, Vector2i(34, 38), Vector2i(10, 3), BaseRoom.TILE_WATER)
-		# Test ledges: 2-tile step, 3-tile ledge, and post-pool platform
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(16, 36), Vector2i(6, 2), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(24, 35), Vector2i(6, 1), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(54, 35), Vector2i(8, 1), BaseRoom.TILE_SOLID)
-		room_a.configure_edge_transition(&"TransitionRight", &"room_test_b", Vector2.RIGHT)
+	if room_s1 != null:
+		room_s1.set_terrain_tileset(TS_SECTOR_1)
+		var s1_cells: Array[Vector2i] = []
+		_append_rect_cells(s1_cells, 0, 0, 27, 2)    # Ceiling
+		_append_rect_cells(s1_cells, 0, 2, 2, 11)    # Left wall
+		_append_rect_cells(s1_cells, 25, 2, 2, 7)    # Right wall above doorway (y=9..12 open)
+		_append_rect_cells(s1_cells, 0, 13, 27, 2)   # Floor
+		room_s1.paint_terrain_cells(s1_cells)
 
-		var spawn_a: Marker2D = room_a.spawn_points_container.get_node_or_null(^"default") as Marker2D
-		if spawn_a != null:
-			spawn_a.position = Vector2(128.0, 608.0)
+		# One-way metallic platforms
+		room_s1.paint_one_way_platform(Vector2i(5, 11), 4)
+		room_s1.paint_one_way_platform(Vector2i(12, 9), 8)
 
-	if room_b != null:
-		room_b.paint_rect(room_b.background_layer, Vector2i(0, 0), Vector2i(80, 45), BaseRoom.TILE_BACKGROUND)
-		# Ceiling, right wall, and left wall matching doorway (y=28..37)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(0, 0), Vector2i(80, 3), BaseRoom.TILE_SOLID)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(78, 3), Vector2i(2, 42), BaseRoom.TILE_SOLID)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(0, 3), Vector2i(2, 25), BaseRoom.TILE_SOLID)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(0, 38), Vector2i(80, 7), BaseRoom.TILE_SOLID)
-		# Low platform for testing radial pulse from below/beside
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(32, 35), Vector2i(10, 1), BaseRoom.TILE_SOLID)
-		room_b.configure_edge_transition(&"TransitionLeft", &"room_test_a", Vector2.LEFT)
+		# All 3 decorative tiles (no collision) in BackgroundLayer
+		for pipe_y: int in range(2, 13):
+			room_s1.paint_decorative_tile(Vector2i(4, pipe_y), 0)
+			room_s1.paint_decorative_tile(Vector2i(22, pipe_y), 2)
+		room_s1.paint_decorative_tile(Vector2i(9, 5), 1)
+		room_s1.paint_decorative_tile(Vector2i(16, 5), 1)
 
-		var spawn_b: Marker2D = room_b.spawn_points_container.get_node_or_null(^"default") as Marker2D
-		if spawn_b != null:
-			spawn_b.position = Vector2(96.0, 608.0)
+		room_s1.configure_edge_transition(&"TransitionRight", &"sector_2", Vector2.RIGHT, &"", 20.0)
+		var spawn_s1: Marker2D = room_s1.spawn_points_container.get_node_or_null(^"default") as Marker2D
+		if spawn_s1 != null:
+			spawn_s1.position = Vector2(96.0, 208.0)
 
-		# Spawn two dummy pulse targets (one horizontal, one overhead) to validate 360-degree pulse.
+	if room_s2 != null:
+		room_s2.set_terrain_tileset(TS_SECTOR_2)
+		var s2_cells: Array[Vector2i] = []
+		_append_rect_cells(s2_cells, 0, 0, 2, 9)     # Left wall above doorway
+		_append_rect_cells(s2_cells, 79, 0, 2, 9)    # Right wall above doorway
+		_append_rect_cells(s2_cells, 0, 13, 24, 2)   # Floor left of water basin
+		_append_rect_cells(s2_cells, 34, 13, 47, 2)  # Floor right of water basin
+		_append_rect_cells(s2_cells, 42, 11, 9, 2)   # Raised ruined concrete mound
+		room_s2.paint_terrain_cells(s2_cells)
+
+		# Animated 2-frame water basin in HazardLayer (x=24..33, y=13..14)
+		room_s2.paint_water_basin(Vector2i(24, 13), Vector2i(10, 2))
+
+		# One-way ruined rebar platforms
+		room_s2.paint_one_way_platform(Vector2i(14, 10), 5)
+		room_s2.paint_one_way_platform(Vector2i(25, 10), 7)
+		room_s2.paint_one_way_platform(Vector2i(54, 9), 7)
+		room_s2.paint_one_way_platform(Vector2i(64, 7), 6)
+
+		# Decorative ruins tiles (3,0)..(3,2)
+		room_s2.paint_decorative_tile(Vector2i(10, 12), 0)
+		room_s2.paint_decorative_tile(Vector2i(11, 12), 1)
+		room_s2.paint_decorative_tile(Vector2i(21, 12), 2)
+		room_s2.paint_decorative_tile(Vector2i(45, 10), 0)
+		room_s2.paint_decorative_tile(Vector2i(46, 10), 1)
+		room_s2.paint_decorative_tile(Vector2i(74, 12), 2)
+
+		room_s2.configure_edge_transition(&"TransitionLeft", &"sector_1", Vector2.LEFT, &"", 20.0)
+		room_s2.configure_edge_transition(&"TransitionRight", &"sector_3", Vector2.RIGHT, &"", 20.0)
+		var spawn_s2: Marker2D = room_s2.spawn_points_container.get_node_or_null(^"default") as Marker2D
+		if spawn_s2 != null:
+			spawn_s2.position = Vector2(96.0, 208.0)
+
+		# Two convertible Alpha-5 inhabitants (transform into meowl_clone_static on pulse)
 		var dummy_ground: PulseTargetDummy = PulseTargetDummy.new()
 		dummy_ground.name = "PulseDummyGround"
-		dummy_ground.position = Vector2(320.0, 596.0)
-		room_b.entities_container.add_child(dummy_ground)
+		dummy_ground.position = Vector2(890.0, 208.0)
+		room_s2.entities_container.add_child(dummy_ground)
 
-		var dummy_overhead: PulseTargetDummy = PulseTargetDummy.new()
-		dummy_overhead.name = "PulseDummyOverhead"
-		dummy_overhead.position = Vector2(450.0, 562.0)
-		dummy_overhead.original_color = Color(0.86, 0.36, 0.72, 1.0)
-		room_b.entities_container.add_child(dummy_overhead)
+		var dummy_elevated: PulseTargetDummy = PulseTargetDummy.new()
+		dummy_elevated.name = "PulseDummyElevated"
+		dummy_elevated.position = Vector2(936.0, 144.0)
+		dummy_elevated.original_color = Color("#F2796B")
+		dummy_elevated.accent_color = Color("#FFD59E")
+		room_s2.entities_container.add_child(dummy_elevated)
+
+	if room_s3 != null:
+		room_s3.set_terrain_tileset(TS_SECTOR_3)
+		var s3_cells: Array[Vector2i] = []
+		_append_rect_cells(s3_cells, 0, 0, 54, 2)    # Bunker ceiling
+		_append_rect_cells(s3_cells, 0, 2, 2, 7)     # Left wall above doorway
+		_append_rect_cells(s3_cells, 52, 2, 2, 11)   # Solid right end wall
+		_append_rect_cells(s3_cells, 0, 13, 54, 2)   # Bunker floor
+		room_s3.paint_terrain_cells(s3_cells)
+
+		# Transparent grated walkways (one-way)
+		room_s3.paint_one_way_platform(Vector2i(10, 10), 10)
+		room_s3.paint_one_way_platform(Vector2i(24, 7), 12)
+		room_s3.paint_one_way_platform(Vector2i(40, 10), 8)
+
+		# Decorative bunker tiles (plating, yellow hazard stripe, pipe box)
+		for bx: int in range(6, 48, 8):
+			room_s3.paint_decorative_tile(Vector2i(bx, 11), 0)
+			room_s3.paint_decorative_tile(Vector2i(bx, 12), 1)
+			room_s3.paint_decorative_tile(Vector2i(bx + 3, 5), 2)
+
+		room_s3.configure_edge_transition(&"TransitionLeft", &"sector_2", Vector2.LEFT, &"", 20.0)
+		var spawn_s3: Marker2D = room_s3.spawn_points_container.get_node_or_null(^"default") as Marker2D
+		if spawn_s3 != null:
+			spawn_s3.position = Vector2(96.0, 208.0)
+
+		# Ceiling-mounted Laser Sentries (alternating rhythm; beam A hits floor, beam B hits walkway)
+		var sentry_a: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+		sentry_a.name = "LaserSentryA"
+		sentry_a.position = Vector2(360.0, 40.0)
+		sentry_a.phase_offset_sec = 0.0
+		room_s3.entities_container.add_child(sentry_a)
+
+		var sentry_b: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+		sentry_b.name = "LaserSentryB"
+		sentry_b.position = Vector2(448.0, 40.0)
+		sentry_b.phase_offset_sec = 1.65
+		room_s3.entities_container.add_child(sentry_b)
+
+		# Tracking Laser Sentry variants (180-deg clamped, head locked during FIRE, active only in FOV)
+		var tracking_ceiling: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+		tracking_ceiling.name = "TrackingSentryCeiling"
+		tracking_ceiling.mount_side = TrackingLaserSentry.MountSide.CEILING
+		tracking_ceiling.position = Vector2(660.0, 38.0)
+		room_s3.entities_container.add_child(tracking_ceiling)
+
+		var tracking_wall: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+		tracking_wall.name = "TrackingSentryWall"
+		tracking_wall.mount_side = TrackingLaserSentry.MountSide.RIGHT_WALL
+		tracking_wall.position = Vector2(826.0, 144.0)
+		room_s3.entities_container.add_child(tracking_wall)
+
+
+func _append_rect_cells(
+	cells: Array[Vector2i],
+	origin_x: int,
+	origin_y: int,
+	width: int,
+	height: int
+) -> void:
+	for x: int in range(origin_x, origin_x + width):
+		for y: int in range(origin_y, origin_y + height):
+			cells.append(Vector2i(x, y))
 
 
 func _on_room_transition_triggered(
@@ -179,8 +323,10 @@ func _on_rain_state_changed(_is_raining: bool) -> void:
 func _sync_rain_exposure() -> void:
 	if _active_room == null:
 		_player.is_exposed_to_rain = false
+		_weather_controller.set_sheltered(true)
 		return
 	_player.is_exposed_to_rain = TimeManager.is_raining and not _active_room.is_sheltered
+	_weather_controller.set_sheltered(_active_room.is_sheltered)
 
 
 func _on_player_died(_cause: StringName) -> void:
@@ -206,19 +352,17 @@ func _on_player_stamina_changed(current_stamina: float, max_stamina: float) -> v
 
 func _update_debug_hud() -> void:
 	var room_name: String = String(_active_room.room_id) if _active_room != null else "none"
-	var hazard_label: String = "WATER!" if _player.is_in_water() else ("RAIN!" if _player.is_exposed_to_rain else "DRY")
-	var pulse_cd: float = _player.get_pulse_cooldown_remaining()
-	var pulse_label: String = "READY" if pulse_cd <= 0.0 else "%.2fs" % pulse_cd
+	var hazard_label: String = "WATER!" if _player.is_in_water() else ("RAIN!" if _player.is_taking_rain_damage() else ("SHELTER" if _player.is_exposed_to_rain else "DRY"))
+	var anim_name: String = String(_player.get_current_animation_name())
 	_debug_label.text = (
-		"Room: %s  |  HP: %.0f/%.0f  |  Stamina: %.0f/%.0f  |  Env: %s  |  Pulse: %s  |  Converted: %d\n"
-		+ "[A/D / Arrows] Walk   [Shift] Sprint   [Space/W/Up] Jump   [F / LMB] 360° Pulse"
+		"Sector: %s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Converted: %d\n"
+		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [F/LMB] Pulse  [P] Projectile  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector"
 	) % [
 		room_name,
+		_sector_parallax.current_climate_label,
+		anim_name,
 		_latest_hp,
 		_latest_max_hp,
-		_latest_stamina,
-		_latest_max_stamina,
 		hazard_label,
-		pulse_label,
 		GameState.mobs_converted,
 	]

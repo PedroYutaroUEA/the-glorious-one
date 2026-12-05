@@ -1,37 +1,61 @@
-[gd_scene format=3 uid="uid://d12upjp71tcs5"]
+[gd_scene load_steps=8 format=3 uid="uid://d12upjp71tcs5"]
 
 [ext_resource type="Script" uid="uid://c1800yn6v4kqb" path="res://scripts/world_controller.gd" id="1_world_controller_script"]
-[ext_resource type="PackedScene" path="res://world/base_room.tscn" id="2_base_room"]
-[ext_resource type="PackedScene" path="res://entities/player.tscn" id="3_player"]
-[ext_resource type="Script" uid="uid://bvq2osnc0pr7s" path="res://world/room_camera.gd" id="4_room_camera_script"]
+[ext_resource type="PackedScene" path="res://scenes/environment/sector_parallax.tscn" id="2_sector_parallax"]
+[ext_resource type="PackedScene" path="res://world/base_room.tscn" id="3_base_room"]
+[ext_resource type="PackedScene" path="res://entities/player.tscn" id="4_player"]
+[ext_resource type="Script" uid="uid://bvq2osnc0pr7s" path="res://world/room_camera.gd" id="5_room_camera_script"]
+[ext_resource type="PackedScene" path="res://scenes/environment/weather_controller.tscn" id="6_weather_controller"]
+[ext_resource type="PackedScene" path="res://ui/guide_overlay.tscn" id="7_guide_overlay"]
 
 [node name="Main" type="Node2D" unique_id=267237155]
 script = ExtResource("1_world_controller_script")
 
+[node name="SectorParallax" parent="." instance=ExtResource("2_sector_parallax")]
+
+[node name="WeatherController" parent="." instance=ExtResource("6_weather_controller")]
+
 [node name="Rooms" type="Node2D" parent="." unique_id=631285181]
 
-[node name="RoomTestA" parent="Rooms" unique_id=340106181 instance=ExtResource("2_base_room")]
-room_id = &"room_test_a"
+[node name="RoomSector1" parent="Rooms" unique_id=340106181 instance=ExtResource("3_base_room")]
+room_id = &"sector_1"
+sector = 0
+room_size = Vector2(432, 240)
+is_sheltered = true
 
-[node name="RoomTestB" parent="Rooms" unique_id=1578074727 instance=ExtResource("2_base_room")]
-position = Vector2(1280, 0)
-room_id = &"room_test_b"
+[node name="RoomSector2" parent="Rooms" unique_id=1578074727 instance=ExtResource("3_base_room")]
+position = Vector2(432, 0)
+room_id = &"sector_2"
 sector = 1
+room_size = Vector2(1296, 240)
 is_sheltered = false
 
-[node name="Player" parent="." unique_id=1020383970 instance=ExtResource("3_player")]
-position = Vector2(128, 608)
+[node name="RoomSector3" parent="Rooms" unique_id=841029412 instance=ExtResource("3_base_room")]
+position = Vector2(1728, 0)
+room_id = &"sector_3"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+
+[node name="Player" parent="." unique_id=1020383970 instance=ExtResource("4_player")]
+position = Vector2(96, 208)
 
 [node name="RoomCamera" type="Camera2D" parent="." unique_id=30708188]
-position = Vector2(640, 360)
-script = ExtResource("4_room_camera_script")
+position = Vector2(216, 120)
+zoom = Vector2(3, 3)
+script = ExtResource("5_room_camera_script")
+
+[node name="GuideOverlay" parent="." instance=ExtResource("7_guide_overlay")]
 
 [node name="DebugCanvas" type="CanvasLayer" parent="." unique_id=1598369743]
 layer = 10
 
 [node name="DebugLabel" type="Label" parent="DebugCanvas" unique_id=9296322]
-offset_left = 16.0
-offset_top = 12.0
-offset_right = 1264.0
-offset_bottom = 64.0
-text = "Initializing Alpha-5..."
+offset_left = 14.0
+offset_top = 10.0
+offset_right = 1266.0
+offset_bottom = 62.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "Initializing Alpha-5 Mockup..."

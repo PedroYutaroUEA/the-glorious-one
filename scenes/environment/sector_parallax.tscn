@@ -1,0 +1,42 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/environment/sector_parallax.gd" id="1_sector_parallax"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/sector1_bg.png" id="2_s1_bg"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/sector1_mg.png" id="3_s1_mg"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/fg_framing_universal.png" id="4_fg"]
+
+[node name="SectorParallax" type="Node2D"]
+script = ExtResource("1_sector_parallax")
+
+[node name="BGParallax" type="Parallax2D" parent="."]
+z_index = -30
+scroll_scale = Vector2(0.15, 0.15)
+repeat_size = Vector2(432, 0)
+repeat_times = 2
+
+[node name="BGSprite" type="Sprite2D" parent="BGParallax"]
+texture = ExtResource("2_s1_bg")
+centered = false
+
+[node name="MGParallax" type="Parallax2D" parent="."]
+z_index = -20
+scroll_scale = Vector2(0.45, 0.45)
+repeat_size = Vector2(432, 0)
+repeat_times = 2
+
+[node name="MGSprite" type="Sprite2D" parent="MGParallax"]
+texture = ExtResource("3_s1_mg")
+centered = false
+
+[node name="FGParallax" type="Parallax2D" parent="."]
+z_index = 20
+scroll_scale = Vector2(1.1, 1)
+repeat_size = Vector2(432, 0)
+repeat_times = 2
+
+[node name="FGSprite" type="Sprite2D" parent="FGParallax"]
+texture = ExtResource("4_fg")
+centered = false
+
+[node name="WorldModulate" type="CanvasModulate" parent="."]
+color = Color(0.796078, 0.831373, 0.807843, 1)

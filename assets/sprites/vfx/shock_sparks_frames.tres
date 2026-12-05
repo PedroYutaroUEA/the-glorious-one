@@ -1,0 +1,35 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://ce2s87rngijlk"]
+
+[ext_resource type="Texture2D" uid="uid://dcvcti4eeyhbp" path="res://assets/sprites/vfx/shock_sparks.png" id="1_iek6c"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ymfjj"]
+atlas = ExtResource("1_iek6c")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_vqlqe"]
+atlas = ExtResource("1_iek6c")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_32rv5"]
+atlas = ExtResource("1_iek6c")
+region = Rect2(32, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ymfjj")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_vqlqe")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_32rv5")
+}],
+"loop": 1,
+"name": &"sparks",
+"speed": 14.0
+}]

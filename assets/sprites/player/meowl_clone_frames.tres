@@ -1,0 +1,48 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://dgrv4pich34x"]
+
+[ext_resource type="Texture2D" uid="uid://dr4hj5p6wgsxj" path="res://assets/sprites/player/meowl_clone_static.png" id="1_v0lyu"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7o2hv"]
+atlas = ExtResource("1_v0lyu")
+region = Rect2(0, 32, 32, 32)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_g5ecw"]
+atlas = ExtResource("1_v0lyu")
+region = Rect2(32, 32, 32, 32)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_snt3g"]
+atlas = ExtResource("1_v0lyu")
+region = Rect2(0, 0, 32, 32)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1dfid"]
+atlas = ExtResource("1_v0lyu")
+region = Rect2(32, 0, 32, 32)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_7o2hv")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_g5ecw")
+}],
+"loop": 1,
+"name": &"clone_front",
+"speed": 2.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_snt3g")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_1dfid")
+}],
+"loop": 1,
+"name": &"clone_side",
+"speed": 2.0
+}]

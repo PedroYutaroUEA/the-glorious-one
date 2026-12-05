@@ -1,0 +1,27 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://dpd8l3dc2wgqo"]
+
+[ext_resource type="Texture2D" uid="uid://dx28i5ob6pdax" path="res://assets/sprites/hazards/mob_projectile.png" id="1_5y6os"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_06dus"]
+atlas = ExtResource("1_5y6os")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_33o4r"]
+atlas = ExtResource("1_5y6os")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_06dus")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_33o4r")
+}],
+"loop": 1,
+"name": &"fly",
+"speed": 10.0
+}]

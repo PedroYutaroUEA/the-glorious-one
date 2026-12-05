@@ -1,18 +1,21 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/player/meowl_frames.tres" id="2_meowl_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/vfx/correction_pulse_frames.tres" id="3_pulse_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/vfx/shock_sparks_frames.tres" id="4_sparks_frames"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
-size = Vector2(12, 22)
+size = Vector2(14, 24)
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_pulse"]
 radius = 48.0
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_hazard"]
-size = Vector2(10, 20)
+size = Vector2(12, 22)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_interact"]
-size = Vector2(24, 26)
+size = Vector2(28, 28)
 
 [node name="Player" type="CharacterBody2D" groups=["player"]]
 collision_layer = 2
@@ -20,49 +23,46 @@ collision_mask = 33
 script = ExtResource("1_player_script")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-position = Vector2(0, -11)
+position = Vector2(0, -12)
 shape = SubResource("RectangleShape2D_body")
 
 [node name="VisualPivot" type="Node2D" parent="."]
 
-[node name="BodyVisual" type="Polygon2D" parent="VisualPivot"]
-color = Color(0.82, 0.85, 0.88, 1)
-polygon = PackedVector2Array(-6, 0, -6, -18, -7, -22, -3, -19, 3, -19, 7, -22, 6, -18, 6, 0)
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="VisualPivot"]
+sprite_frames = ExtResource("2_meowl_frames")
+animation = &"idle_side"
+autoplay = "idle_side"
+offset = Vector2(0, -16)
 
-[node name="CloakDetail" type="Polygon2D" parent="VisualPivot"]
-color = Color(0.24, 0.27, 0.32, 1)
-polygon = PackedVector2Array(-6, 0, -6, -10, 6, -10, 6, 0)
+[node name="ShockSparksVFX" type="AnimatedSprite2D" parent="VisualPivot"]
+visible = false
+z_index = 6
+position = Vector2(0, -14)
+sprite_frames = ExtResource("4_sparks_frames")
+animation = &"sparks"
 
-[node name="EyeLeft" type="Polygon2D" parent="VisualPivot"]
-color = Color(0.12, 0.85, 0.92, 1)
-polygon = PackedVector2Array(0, -16, 2, -16, 2, -14, 0, -14)
-
-[node name="EyeRight" type="Polygon2D" parent="VisualPivot"]
-color = Color(0.12, 0.85, 0.92, 1)
-polygon = PackedVector2Array(3, -16, 5, -16, 5, -14, 3, -14)
+[node name="RoofCheckRay" type="RayCast2D" parent="."]
+position = Vector2(0, -18)
+target_position = Vector2(0, -240)
+collision_mask = 1
 
 [node name="CorrectPulseArea" type="Area2D" parent="."]
-position = Vector2(0, -11)
+position = Vector2(0, -12)
 collision_layer = 0
-collision_mask = 36
+collision_mask = 44
 monitoring = false
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="CorrectPulseArea"]
 shape = SubResource("CircleShape2D_pulse")
 
-[node name="PulseVisual" type="Polygon2D" parent="CorrectPulseArea"]
-visible = false
-z_index = 5
-color = Color(0.45, 0.95, 1, 0.45)
-
-[node name="PulseOutline" type="Line2D" parent="CorrectPulseArea"]
+[node name="PulseVFX" type="AnimatedSprite2D" parent="CorrectPulseArea"]
 visible = false
 z_index = 6
-width = 2.0
-default_color = Color(0.8, 1, 1, 0.95)
+sprite_frames = ExtResource("3_pulse_frames")
+animation = &"pulse"
 
 [node name="HazardDetector" type="Area2D" parent="."]
-position = Vector2(0, -11)
+position = Vector2(0, -12)
 collision_layer = 0
 collision_mask = 8
 
@@ -70,7 +70,7 @@ collision_mask = 8
 shape = SubResource("RectangleShape2D_hazard")
 
 [node name="InteractDetector" type="Area2D" parent="."]
-position = Vector2(0, -11)
+position = Vector2(0, -14)
 collision_layer = 0
 collision_mask = 16
 
