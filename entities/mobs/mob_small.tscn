@@ -1,0 +1,56 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/mobs/mob_small.gd" id="1_mob_small_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/mobs/mob_small_body_01_frames.tres" id="2_default_body"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/mobs/mob_small_head_01_frames.tres" id="3_default_head"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_small"]
+size = Vector2(10, 12)
+
+[node name="MobSmall" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_mob_small_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -6)
+shape = SubResource("RectangleShape2D_small")
+
+[node name="VisualPivot" type="Node2D" parent="."]
+
+[node name="BodySprite" type="AnimatedSprite2D" parent="VisualPivot"]
+sprite_frames = ExtResource("2_default_body")
+animation = &"idle"
+offset = Vector2(0, -8)
+
+[node name="HeadSprite" type="AnimatedSprite2D" parent="VisualPivot"]
+z_index = 1
+sprite_frames = ExtResource("3_default_head")
+animation = &"idle"
+offset = Vector2(0, -8)
+
+[node name="CloneSprite" type="AnimatedSprite2D" parent="VisualPivot"]
+visible = false
+z_index = 2
+offset = Vector2(0, -16)
+
+[node name="LedgeCheckRay" type="RayCast2D" parent="."]
+position = Vector2(-10, -2)
+target_position = Vector2(0, 20)
+collision_mask = 1
+
+[node name="WallCheckRay" type="RayCast2D" parent="."]
+position = Vector2(0, -6)
+target_position = Vector2(-10, 0)
+collision_mask = 1
+
+[node name="HazardCheckRay" type="RayCast2D" parent="."]
+position = Vector2(-10, -4)
+target_position = Vector2(0, 22)
+collision_mask = 8
+collide_with_areas = true
+
+[node name="LOSRay" type="RayCast2D" parent="."]
+position = Vector2(0, -8)
+target_position = Vector2(0, 0)
+collision_mask = 1

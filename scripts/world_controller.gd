@@ -7,6 +7,8 @@ const TS_SECTOR_3: TileSet = preload("res://world/tileset_sector3.tres")
 const SCENE_LASER_SENTRY: PackedScene = preload("res://entities/hazards/laser_sentry.tscn")
 const SCENE_TRACKING_SENTRY: PackedScene = preload("res://entities/hazards/tracking_laser_sentry.tscn")
 const SCENE_MOB_PROJECTILE: PackedScene = preload("res://entities/hazards/mob_projectile.tscn")
+const SCENE_MOB_SMALL: PackedScene = preload("res://entities/mobs/mob_small.tscn")
+const SCENE_MOB_MEDIUM: PackedScene = preload("res://entities/mobs/mob_medium.tscn")
 
 @export var initial_room_id: StringName = &"sector_1"
 @export var transition_cooldown_sec: float = 0.22
@@ -65,12 +67,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_1:
 			_sector_parallax.set_preview_climate(1)
 			_guide_overlay.set_preview_climate(1)
+			get_tree().call_group(&"mobs", &"set_preview_climate", 1)
 		KEY_2:
 			_sector_parallax.set_preview_climate(2)
 			_guide_overlay.set_preview_climate(2)
+			get_tree().call_group(&"mobs", &"set_preview_climate", 2)
 		KEY_3:
 			_sector_parallax.set_preview_climate(3)
 			_guide_overlay.set_preview_climate(3)
+			get_tree().call_group(&"mobs", &"set_preview_climate", 3)
 		KEY_P:
 			spawn_test_projectile()
 		KEY_TAB:
@@ -175,18 +180,13 @@ func _build_block2_mockup_rooms() -> void:
 		if spawn_s2 != null:
 			spawn_s2.position = Vector2(96.0, 208.0)
 
-		# Two convertible Alpha-5 inhabitants (transform into meowl_clone_static on pulse)
-		var dummy_ground: PulseTargetDummy = PulseTargetDummy.new()
-		dummy_ground.name = "PulseDummyGround"
-		dummy_ground.position = Vector2(890.0, 208.0)
-		room_s2.entities_container.add_child(dummy_ground)
-
-		var dummy_elevated: PulseTargetDummy = PulseTargetDummy.new()
-		dummy_elevated.name = "PulseDummyElevated"
-		dummy_elevated.position = Vector2(936.0, 144.0)
-		dummy_elevated.original_color = Color("#F2796B")
-		dummy_elevated.accent_color = Color("#FFD59E")
-		room_s2.entities_container.add_child(dummy_elevated)
+		# Block 2.4 Alpha-5 Inhabitants (modular head x body x gradient ramps + Guide corruption shader)
+		_spawn_mob_small(room_s2, &"MobSmallLeft", Vector2(224.0, 208.0), 2401)
+		_spawn_mob_medium(room_s2, &"MobMediumMelee", Vector2(616.0, 208.0), 2402, MobMedium.AttackStyle.MELEE)
+		_spawn_mob_small(room_s2, &"MobSmallMound", Vector2(744.0, 176.0), 2403)
+		_spawn_mob_small(room_s2, &"MobSmallPlatform", Vector2(920.0, 144.0), 2404)
+		_spawn_mob_medium(room_s2, &"MobMediumRanged", Vector2(936.0, 208.0), 2405, MobMedium.AttackStyle.RANGED)
+		_spawn_mob_medium(room_s2, &"MobMediumHybrid", Vector2(1112.0, 208.0), 2406, MobMedium.AttackStyle.HYBRID)
 
 	if room_s3 != null:
 		room_s3.set_terrain_tileset(TS_SECTOR_3)
@@ -238,6 +238,32 @@ func _build_block2_mockup_rooms() -> void:
 		tracking_wall.mount_side = TrackingLaserSentry.MountSide.RIGHT_WALL
 		tracking_wall.position = Vector2(826.0, 144.0)
 		room_s3.entities_container.add_child(tracking_wall)
+
+		# Mob placed under TrackingSentryCeiling FOV to verify sentry ignores Mobs (layer 4)
+		_spawn_mob_small(room_s3, &"MobSmallSentryCheck", Vector2(616.0, 208.0), 2407)
+
+
+func _spawn_mob_small(room: BaseRoom, mob_name: StringName, pos: Vector2, mob_seed: int) -> void:
+	var mob: MobSmall = SCENE_MOB_SMALL.instantiate() as MobSmall
+	mob.name = mob_name
+	mob.position = pos
+	mob.appearance_seed = mob_seed
+	room.entities_container.add_child(mob)
+
+
+func _spawn_mob_medium(
+	room: BaseRoom,
+	mob_name: StringName,
+	pos: Vector2,
+	mob_seed: int,
+	style: MobMedium.AttackStyle
+) -> void:
+	var mob: MobMedium = SCENE_MOB_MEDIUM.instantiate() as MobMedium
+	mob.name = mob_name
+	mob.position = pos
+	mob.appearance_seed = mob_seed
+	mob.attack_style = style
+	room.entities_container.add_child(mob)
 
 
 func _append_rect_cells(
