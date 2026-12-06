@@ -28,6 +28,7 @@ signal guide_os_terminated()
 var signal_integrity: float = 100.0
 var current_mode: GuideMode = GuideMode.PASSIVE
 var is_offline: bool = false
+var is_terminated: bool = false
 
 var _interference_clock: float = 0.0
 
@@ -38,7 +39,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if is_offline or current_mode != GuideMode.INTERFERENCE:
+	if is_terminated or is_offline or current_mode != GuideMode.INTERFERENCE:
 		return
 
 	_interference_clock += delta
@@ -52,13 +53,15 @@ func push_message(
 	msg_type: MessageType = MessageType.DIALOG,
 	duration: float = 4.0
 ) -> void:
+	if is_terminated:
+		return
 	if is_offline and msg_type != MessageType.SYSTEM_GLITCH:
 		return
 	message_requested.emit(text, msg_type, duration)
 
 
 func push_warning(text: String, duration: float = 3.5) -> void:
-	if is_offline:
+	if is_terminated or is_offline:
 		return
 	if current_mode != GuideMode.HOSTILE:
 		set_mode(GuideMode.ALARMIST)
@@ -70,7 +73,7 @@ func dismiss_message() -> void:
 
 
 func trigger_evasion(question_id: StringName, evasive_response: String) -> void:
-	if is_offline:
+	if is_terminated or is_offline:
 		return
 	evasion_triggered.emit(question_id, evasive_response)
 	message_requested.emit(evasive_response, MessageType.EVASION, 4.0)
@@ -81,7 +84,7 @@ func set_directional_hint(
 	target_direction: Vector2 = Vector2.ZERO,
 	label: String = ""
 ) -> void:
-	if is_offline and active:
+	if (is_terminated or is_offline) and active:
 		return
 	directional_hint_updated.emit(active, target_direction, label)
 
@@ -103,6 +106,8 @@ func set_mode(new_mode: GuideMode) -> void:
 
 
 func trigger_hostile_mode(spawn_origin: Vector2 = Vector2.ZERO) -> void:
+	if is_terminated:
+		return
 	is_offline = false
 	set_signal_integrity(100.0)
 	set_mode(GuideMode.HOSTILE)
@@ -110,6 +115,9 @@ func trigger_hostile_mode(spawn_origin: Vector2 = Vector2.ZERO) -> void:
 
 
 func terminate_guide_os() -> void:
+	if is_terminated:
+		return
+	is_terminated = true
 	set_directional_hint(false)
 	dismiss_message()
 	set_signal_integrity(0.0)
@@ -117,8 +125,20 @@ func terminate_guide_os() -> void:
 	guide_os_terminated.emit()
 
 
+func reset_state() -> void:
+	is_terminated = false
+	is_offline = false
+	_interference_clock = 0.0
+	current_mode = GuideMode.PASSIVE
+	signal_integrity = 100.0
+	set_directional_hint(false)
+	dismiss_message()
+	signal_integrity_changed.emit(signal_integrity)
+	guide_mode_changed.emit(current_mode)
+
+
 func _on_time_phase_changed(phase: TimeManager.Phase) -> void:
-	if current_mode == GuideMode.HOSTILE:
+	if is_terminated or current_mode == GuideMode.HOSTILE:
 		return
 	if GameState.current_sector == GameState.SectorId.HIDDEN_TERMINAL:
 		return
@@ -133,7 +153,7 @@ func _on_time_phase_changed(phase: TimeManager.Phase) -> void:
 
 
 func _on_room_changed(_room_id: StringName, sector: GameState.SectorId, _room_bounds: Rect2) -> void:
-	if current_mode == GuideMode.HOSTILE:
+	if is_terminated or current_mode == GuideMode.HOSTILE:
 		return
 
 	if sector == GameState.SectorId.HIDDEN_TERMINAL:

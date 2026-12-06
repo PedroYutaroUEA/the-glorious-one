@@ -26,9 +26,13 @@ const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/da
 @onready var _sector_parallax: SectorParallax = $SectorParallax
 @onready var _weather_controller: WeatherController = $WeatherController
 @onready var _guide_overlay: GuideOverlay = $GuideOverlay
+@onready var _guide_director: GuideDirector = $GuideDirector
+@onready var _hostile_controller: HostileEncounterController = $HostileEncounterController
+@onready var _ending_screen: EndingThreeScreen = $EndingThreeScreen
 @onready var _rooms_container: Node2D = $Rooms
 @onready var _player: Player = $Player
 @onready var _camera: RoomCamera = $RoomCamera
+@onready var _debug_canvas: CanvasLayer = $DebugCanvas
 @onready var _debug_label: Label = $DebugCanvas/DebugLabel
 
 var _rooms: Dictionary = {}
@@ -49,6 +53,8 @@ func _ready() -> void:
 
 	_camera.follow_target = _player
 	_camera.transition_finished.connect(_on_camera_transition_finished)
+	_hostile_controller.bind_context(_player, _ending_screen)
+	TimeManager.start_cycle()
 	GameState.player_died.connect(_on_player_died)
 	GameState.player_health_changed.connect(_on_player_health_changed)
 	GameState.player_stamina_changed.connect(_on_player_stamina_changed)
@@ -76,6 +82,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
 	var key_event: InputEventKey = event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
@@ -95,6 +103,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_tree().call_group(&"mobs", &"set_preview_climate", 3)
 		KEY_P:
 			spawn_test_projectile()
+		KEY_Q:
+			_guide_director.ask_next_hard_question()
+		KEY_B:
+			if not GuideManager.is_terminated and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE:
+				GuideManager.trigger_hostile_mode(_player.global_position)
+		KEY_F3:
+			_debug_canvas.visible = not _debug_canvas.visible
 		KEY_TAB:
 			_jump_to_next_sector()
 
@@ -113,6 +128,8 @@ func spawn_test_projectile() -> void:
 
 func _jump_to_next_sector() -> void:
 	if _active_room == null or _camera.is_transitioning():
+		return
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 	var current_idx: int = _room_order.find(_active_room.room_id)
 	var next_idx: int = (current_idx + 1) % _room_order.size()
@@ -402,6 +419,8 @@ func _on_room_transition_triggered(
 ) -> void:
 	if _transition_cooldown > 0.0 or _camera.is_transitioning():
 		return
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
+		return
 	if from_room != _active_room:
 		return
 
@@ -420,6 +439,7 @@ func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_came
 
 	_active_room = target_room
 	_active_room.set_room_active(true)
+	_hostile_controller.set_active_room(_active_room)
 	_player.global_position = player_global_pos
 	if not instant_camera:
 		_player.set_transition_frozen(true)
@@ -480,7 +500,10 @@ func _on_player_died(_cause: StringName) -> void:
 func _respawn_player_in_active_room() -> void:
 	if not is_instance_valid(_player) or _active_room == null:
 		return
-	_player.respawn_at(_active_room.get_spawn_position(&"default"))
+	var spawn_pos: Vector2 = _active_room.get_spawn_position(&"default")
+	_player.respawn_at(spawn_pos)
+	if _hostile_controller.is_encounter_active():
+		_hostile_controller.reposition_boxes_safely_away_from(spawn_pos)
 
 
 func _on_player_health_changed(current_hp: float, max_hp: float) -> void:
@@ -530,7 +553,7 @@ func _update_debug_hud() -> void:
 	var event_line: String = ("\nLog: %s" % _last_event_log) if not _last_event_log.is_empty() else ""
 	_debug_label.text = (
 		"Sector: %s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Conv: %d  |  Mem: %d  Key: %s  Doc: %d  Truth: %s%s\n"
-		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [E] Interact  [F/LMB] Pulse  [P] Proj  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector%s"
+		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [E] Interact  [F/LMB] Pulse  [Q] Ask  [B] Boss  [P] Proj  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector [F3] Debug%s"
 	) % [
 		room_name,
 		_sector_parallax.current_climate_label,

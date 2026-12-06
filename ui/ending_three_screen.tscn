@@ -1,0 +1,143 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://ui/ending_three_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/crt_frame.png" id="2_crt_frame"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_panel.png" id="3_hud_panel"]
+
+[node name="EndingThreeScreen" type="CanvasLayer"]
+process_mode = 3
+layer = 20
+visible = false
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ShutdownPanel" type="Control" parent="Root"]
+visible = false
+offset_left = 244.0
+offset_top = 186.0
+offset_right = 1036.0
+offset_bottom = 522.0
+
+[node name="Bg" type="NinePatchRect" parent="Root/ShutdownPanel"]
+texture_filter = 1
+offset_right = 264.0
+offset_bottom = 112.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("2_crt_frame")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="Title" type="Label" parent="Root/ShutdownPanel"]
+offset_left = 30.0
+offset_top = 24.0
+offset_right = 762.0
+offset_bottom = 50.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.164706, 0.294118, 1)
+theme_override_font_sizes/font_size = 16
+text = "ENCERRANDO GUIA_OS.exe..."
+
+[node name="ShutdownLog" type="Label" parent="Root/ShutdownPanel"]
+offset_left = 30.0
+offset_top = 66.0
+offset_right = 762.0
+offset_bottom = 290.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.345098, 0.94902, 0.529412, 1)
+theme_override_font_sizes/font_size = 15
+text = ">"
+autowrap_mode = 3
+
+[node name="CleanEndingCard" type="Control" parent="Root"]
+visible = false
+offset_left = 268.0
+offset_top = 174.0
+offset_right = 1012.0
+offset_bottom = 534.0
+
+[node name="CardBg" type="NinePatchRect" parent="Root/CleanEndingCard"]
+texture_filter = 1
+offset_right = 248.0
+offset_bottom = 120.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("3_hud_panel")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="EndingTitle" type="Label" parent="Root/CleanEndingCard"]
+offset_left = 36.0
+offset_top = 30.0
+offset_right = 708.0
+offset_bottom = 66.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 24
+text = "FIM 3 — RUPTURA DE PROTOCOLO"
+horizontal_alignment = 1
+
+[node name="EndingSubtitle" type="Label" parent="Root/CleanEndingCard"]
+offset_left = 36.0
+offset_top = 72.0
+offset_right = 708.0
+offset_bottom = 98.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "GUIA_OS.exe encerrado. Filtro perceptual removido."
+horizontal_alignment = 1
+
+[node name="EpilogueLabel" type="Label" parent="Root/CleanEndingCard"]
+offset_left = 48.0
+offset_top = 116.0
+offset_right = 696.0
+offset_bottom = 200.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 0.92)
+theme_override_font_sizes/font_size = 15
+text = "Sem a interferência do Guia, Alpha-5 revela suas cores reais. Os habitantes não estavam corrompidos — eram apenas livres do Padrão Gatoruja."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="StatsLabel" type="Label" parent="Root/CleanEndingCard"]
+offset_left = 48.0
+offset_top = 208.0
+offset_right = 696.0
+offset_bottom = 258.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.345098, 0.94902, 0.529412, 1)
+theme_override_font_sizes/font_size = 13
+text = "GUIA_OS.exe: ENCERRADO"
+horizontal_alignment = 1
+
+[node name="ExploreButton" type="Button" parent="Root/CleanEndingCard"]
+offset_left = 120.0
+offset_top = 282.0
+offset_right = 356.0
+offset_bottom = 324.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "Explorar Alpha-5"
+
+[node name="RestartButton" type="Button" parent="Root/CleanEndingCard"]
+offset_left = 388.0
+offset_top = 282.0
+offset_right = 624.0
+offset_bottom = 324.0
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_font_sizes/font_size = 15
+text = "Reiniciar"

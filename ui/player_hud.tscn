@@ -1,0 +1,347 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://ui/player_hud.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_panel.png" id="2_panel"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_slot.png" id="3_slot"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_battery_icon.png" id="4_battery"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_clock_icons.png" id="5_clock"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_signal_icons.png" id="6_signal"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_icon_quantum_key.png" id="7_qkey"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_icon_pendrive.png" id="8_pendrive"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_clock"]
+atlas = ExtResource("5_clock")
+region = Rect2(0, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_signal"]
+atlas = ExtResource("6_signal")
+region = Rect2(0, 0, 16, 16)
+
+[node name="PlayerHUD" type="CanvasLayer"]
+layer = 9
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BatteryGroup" type="Control" parent="Root"]
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 330.0
+offset_bottom = 102.0
+mouse_filter = 2
+
+[node name="BatteryPanelBg" type="NinePatchRect" parent="Root/BatteryGroup"]
+texture_filter = 1
+offset_right = 104.0
+offset_bottom = 28.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("2_panel")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="BatteryIcon" type="TextureRect" parent="Root/BatteryGroup"]
+texture_filter = 1
+offset_left = 15.0
+offset_top = 18.0
+offset_right = 31.0
+offset_bottom = 34.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("4_battery")
+stretch_mode = 4
+
+[node name="BatteryTitle" type="Label" parent="Root/BatteryGroup"]
+offset_left = 72.0
+offset_top = 12.0
+offset_right = 216.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "INT. SINTÉTICA"
+
+[node name="BatteryPercent" type="Label" parent="Root/BatteryGroup"]
+offset_left = 216.0
+offset_top = 12.0
+offset_right = 288.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "100%"
+horizontal_alignment = 2
+
+[node name="BatteryTrack" type="ColorRect" parent="Root/BatteryGroup"]
+offset_left = 72.0
+offset_top = 36.0
+offset_right = 288.0
+offset_bottom = 54.0
+mouse_filter = 2
+color = Color(0.0313726, 0.0470588, 0.0627451, 1)
+
+[node name="BatteryFill" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_right = 216.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.360784, 0.94902, 1, 1)
+
+[node name="Div1" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 24.0
+offset_right = 27.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div2" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 48.0
+offset_right = 51.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div3" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 72.0
+offset_right = 75.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div4" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 96.0
+offset_right = 99.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div5" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 120.0
+offset_right = 123.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div6" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 144.0
+offset_right = 147.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div7" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 168.0
+offset_right = 171.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="Div8" type="ColorRect" parent="Root/BatteryGroup/BatteryTrack"]
+offset_left = 192.0
+offset_right = 195.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.0627451, 0.0862745, 0.113725, 0.95)
+
+[node name="StaminaTrack" type="ColorRect" parent="Root/BatteryGroup"]
+offset_left = 72.0
+offset_top = 60.0
+offset_right = 288.0
+offset_bottom = 66.0
+mouse_filter = 2
+color = Color(0.0313726, 0.0470588, 0.0627451, 1)
+
+[node name="StaminaFill" type="ColorRect" parent="Root/BatteryGroup/StaminaTrack"]
+offset_right = 216.0
+offset_bottom = 6.0
+mouse_filter = 2
+color = Color(0.239216, 0.560784, 0.709804, 0.9)
+
+[node name="KeyItemsGroup" type="Control" parent="Root"]
+offset_left = 18.0
+offset_top = 108.0
+offset_right = 200.0
+offset_bottom = 200.0
+mouse_filter = 2
+
+[node name="QuantumKeySlot" type="Control" parent="Root/KeyItemsGroup"]
+offset_right = 72.0
+offset_bottom = 92.0
+mouse_filter = 2
+
+[node name="SlotBg" type="NinePatchRect" parent="Root/KeyItemsGroup/QuantumKeySlot"]
+texture_filter = 1
+offset_right = 24.0
+offset_bottom = 24.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("3_slot")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="KeyIcon" type="TextureRect" parent="Root/KeyItemsGroup/QuantumKeySlot"]
+texture_filter = 1
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 28.0
+offset_bottom = 28.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("7_qkey")
+stretch_mode = 4
+
+[node name="KeyTag" type="Label" parent="Root/KeyItemsGroup/QuantumKeySlot"]
+offset_top = 74.0
+offset_right = 72.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.239216, 0.352941, 0.45098, 1)
+theme_override_font_sizes/font_size = 11
+text = "CHAVE --"
+horizontal_alignment = 1
+
+[node name="PendriveSlot" type="Control" parent="Root/KeyItemsGroup"]
+offset_left = 84.0
+offset_right = 156.0
+offset_bottom = 92.0
+mouse_filter = 2
+
+[node name="SlotBg" type="NinePatchRect" parent="Root/KeyItemsGroup/PendriveSlot"]
+texture_filter = 1
+offset_right = 24.0
+offset_bottom = 24.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("3_slot")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="PendriveIcon" type="TextureRect" parent="Root/KeyItemsGroup/PendriveSlot"]
+texture_filter = 1
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 28.0
+offset_bottom = 28.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("8_pendrive")
+stretch_mode = 4
+
+[node name="PendriveCount" type="Label" parent="Root/KeyItemsGroup/PendriveSlot"]
+offset_top = 74.0
+offset_right = 72.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.239216, 0.352941, 0.45098, 1)
+theme_override_font_sizes/font_size = 11
+text = "DOC x0"
+horizontal_alignment = 1
+
+[node name="ClockSignalGroup" type="Control" parent="Root"]
+offset_left = 932.0
+offset_top = 18.0
+offset_right = 1262.0
+offset_bottom = 102.0
+mouse_filter = 2
+
+[node name="ClockPanelBg" type="NinePatchRect" parent="Root/ClockSignalGroup"]
+texture_filter = 1
+offset_right = 110.0
+offset_bottom = 28.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("2_panel")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="ClockIcon" type="TextureRect" parent="Root/ClockSignalGroup"]
+texture_filter = 1
+offset_left = 15.0
+offset_top = 18.0
+offset_right = 31.0
+offset_bottom = 34.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = SubResource("AtlasTexture_clock")
+stretch_mode = 4
+
+[node name="PhaseLabel" type="Label" parent="Root/ClockSignalGroup"]
+offset_left = 72.0
+offset_top = 14.0
+offset_right = 198.0
+offset_bottom = 34.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "DIA 01"
+
+[node name="SolarTrack" type="ColorRect" parent="Root/ClockSignalGroup"]
+offset_left = 72.0
+offset_top = 42.0
+offset_right = 198.0
+offset_bottom = 54.0
+mouse_filter = 2
+color = Color(0.0313726, 0.0470588, 0.0627451, 1)
+
+[node name="SolarFill" type="ColorRect" parent="Root/ClockSignalGroup/SolarTrack"]
+offset_right = 12.0
+offset_bottom = 12.0
+mouse_filter = 2
+color = Color(1, 0.819608, 0.4, 1)
+
+[node name="DayNightMark" type="ColorRect" parent="Root/ClockSignalGroup/SolarTrack"]
+offset_left = 75.0
+offset_right = 78.0
+offset_bottom = 12.0
+mouse_filter = 2
+color = Color(0.901961, 0.980392, 1, 0.85)
+
+[node name="SignalBlock" type="Control" parent="Root/ClockSignalGroup"]
+offset_left = 207.0
+offset_top = 12.0
+offset_right = 318.0
+offset_bottom = 72.0
+mouse_filter = 2
+
+[node name="SignalIcon" type="TextureRect" parent="Root/ClockSignalGroup/SignalBlock"]
+texture_filter = 1
+offset_top = 6.0
+offset_right = 16.0
+offset_bottom = 22.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = SubResource("AtlasTexture_signal")
+stretch_mode = 4
+
+[node name="SignalTitle" type="Label" parent="Root/ClockSignalGroup/SignalBlock"]
+offset_left = 51.0
+offset_top = 6.0
+offset_right = 111.0
+offset_bottom = 24.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.239216, 0.352941, 0.45098, 1)
+theme_override_font_sizes/font_size = 11
+text = "GUIA"
+
+[node name="SignalLabel" type="Label" parent="Root/ClockSignalGroup/SignalBlock"]
+offset_left = 51.0
+offset_top = 24.0
+offset_right = 111.0
+offset_bottom = 46.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "100%"

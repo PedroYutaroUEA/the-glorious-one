@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3 uid="uid://d12upjp71tcs5"]
+[gd_scene load_steps=14 format=3 uid="uid://d12upjp71tcs5"]
 
 [ext_resource type="Script" uid="uid://c1800yn6v4kqb" path="res://scripts/world_controller.gd" id="1_world_controller_script"]
 [ext_resource type="PackedScene" path="res://scenes/environment/sector_parallax.tscn" id="2_sector_parallax"]
@@ -7,6 +7,12 @@
 [ext_resource type="Script" uid="uid://bvq2osnc0pr7s" path="res://world/room_camera.gd" id="5_room_camera_script"]
 [ext_resource type="PackedScene" path="res://scenes/environment/weather_controller.tscn" id="6_weather_controller"]
 [ext_resource type="PackedScene" path="res://ui/guide_overlay.tscn" id="7_guide_overlay"]
+[ext_resource type="Script" path="res://scripts/guide_director.gd" id="8_guide_director"]
+[ext_resource type="Script" path="res://entities/boss/hostile_encounter_controller.gd" id="9_hostile_controller"]
+[ext_resource type="PackedScene" path="res://ui/player_hud.tscn" id="10_player_hud"]
+[ext_resource type="PackedScene" path="res://ui/guide_hud.tscn" id="11_guide_hud"]
+[ext_resource type="PackedScene" path="res://ui/rsa_terminal_screen.tscn" id="12_rsa_screen"]
+[ext_resource type="PackedScene" path="res://ui/ending_three_screen.tscn" id="13_ending_three"]
 
 [node name="Main" type="Node2D" unique_id=267237155]
 script = ExtResource("1_world_controller_script")
@@ -47,8 +53,23 @@ script = ExtResource("5_room_camera_script")
 
 [node name="GuideOverlay" parent="." instance=ExtResource("7_guide_overlay")]
 
+[node name="GuideDirector" type="Node" parent="."]
+script = ExtResource("8_guide_director")
+
+[node name="HostileEncounterController" type="Node2D" parent="."]
+script = ExtResource("9_hostile_controller")
+
+[node name="PlayerHUD" parent="." instance=ExtResource("10_player_hud")]
+
+[node name="GuideHUD" parent="." instance=ExtResource("11_guide_hud")]
+
+[node name="RSATerminalScreen" parent="." instance=ExtResource("12_rsa_screen")]
+
+[node name="EndingThreeScreen" parent="." instance=ExtResource("13_ending_three")]
+
 [node name="DebugCanvas" type="CanvasLayer" parent="." unique_id=1598369743]
-layer = 10
+layer = 30
+visible = false
 
 [node name="DebugLabel" type="Label" parent="DebugCanvas" unique_id=9296322]
 offset_left = 14.0
