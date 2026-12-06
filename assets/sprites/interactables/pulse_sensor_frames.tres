@@ -1,0 +1,32 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/interactables/pulse_sensor.png" id="1_yrh7a"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1sy6x"]
+atlas = ExtResource("1_yrh7a")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n03hm"]
+atlas = ExtResource("1_yrh7a")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_1sy6x")
+}],
+"loop": 0,
+"name": &"off",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_n03hm")
+}],
+"loop": 0,
+"name": &"on",
+"speed": 1.0
+}]

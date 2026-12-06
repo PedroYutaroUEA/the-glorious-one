@@ -1,0 +1,45 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/interactables/rsa_terminal.png" id="1_i02kp"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_t8gkb"]
+atlas = ExtResource("1_i02kp")
+region = Rect2(32, 0, 32, 32)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_koivm"]
+atlas = ExtResource("1_i02kp")
+region = Rect2(64, 0, 32, 32)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5pdh7"]
+atlas = ExtResource("1_i02kp")
+region = Rect2(0, 0, 32, 32)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_t8gkb")
+}],
+"loop": 0,
+"name": &"active",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_koivm")
+}],
+"loop": 0,
+"name": &"decrypted",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_5pdh7")
+}],
+"loop": 0,
+"name": &"off",
+"speed": 1.0
+}]

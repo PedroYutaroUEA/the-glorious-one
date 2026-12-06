@@ -53,6 +53,7 @@ signal water_state_changed(in_water: bool)
 @onready var _pulse_vfx: AnimatedSprite2D = $CorrectPulseArea/PulseVFX
 @onready var _hazard_detector: Area2D = $HazardDetector
 @onready var _interact_detector: Area2D = $InteractDetector
+@onready var _interact_prompt: InteractPrompt = $InteractPrompt
 
 var health: float = 100.0
 var stamina: float = 100.0
@@ -82,6 +83,8 @@ var _invuln_timer: float = 0.0
 var _last_damage_cause: StringName = &"water"
 
 var _focused_interactable: Node2D = null
+var _focused_prompt_text: String = ""
+var _interact_anim_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -107,6 +110,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if _is_dead or _transition_frozen:
+		_clear_interaction_focus()
 		return
 
 	_update_timers(delta)
@@ -149,6 +153,8 @@ func get_pulse_cooldown_remaining() -> float:
 
 func set_transition_frozen(frozen: bool) -> void:
 	_transition_frozen = frozen
+	if frozen:
+		_clear_interaction_focus()
 
 
 func respawn_at(spawn_global_pos: Vector2) -> void:
@@ -164,6 +170,8 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	_hurt_shock_timer = 0.0
 	_invuln_timer = 0.0
 	_pulse_anim_timer = 0.0
+	_interact_anim_timer = 0.0
+	_clear_interaction_focus()
 	_is_sprinting_active = false
 	_visual_pivot.modulate = Color.WHITE
 	_sparks_vfx.visible = false
@@ -205,6 +213,9 @@ func _update_timers(delta: float) -> void:
 
 	if _pulse_anim_timer > 0.0:
 		_pulse_anim_timer = maxf(_pulse_anim_timer - delta, 0.0)
+
+	if _interact_anim_timer > 0.0:
+		_interact_anim_timer = maxf(_interact_anim_timer - delta, 0.0)
 
 	if _hurt_shock_timer > 0.0:
 		_hurt_shock_timer = maxf(_hurt_shock_timer - delta, 0.0)
@@ -385,37 +396,91 @@ func _handle_hazards_and_integrity(delta: float) -> void:
 func _handle_interactions() -> void:
 	var best_target: Node2D = _find_closest_interactable()
 	if best_target != _focused_interactable:
+		if _focused_interactable != null and is_instance_valid(_focused_interactable):
+			if _focused_interactable.has_method(&"set_focused"):
+				_focused_interactable.call(&"set_focused", false)
 		_focused_interactable = best_target
 		if _focused_interactable != null:
-			var prompt_text: String = "[E] Interagir"
-			if _focused_interactable.has_method(&"get_interaction_prompt"):
-				prompt_text = String(_focused_interactable.call(&"get_interaction_prompt"))
-			GameState.notify_interaction_prompt(true, prompt_text)
+			if _focused_interactable.has_method(&"set_focused"):
+				_focused_interactable.call(&"set_focused", true)
+			_focused_prompt_text = _read_prompt_text(_focused_interactable)
+			if _interact_prompt != null:
+				_interact_prompt.attach_to(_focused_interactable)
+			GameState.notify_interaction_prompt(true, _focused_prompt_text)
 		else:
+			_focused_prompt_text = ""
+			if _interact_prompt != null:
+				_interact_prompt.detach()
 			GameState.notify_interaction_prompt(false, "")
+	elif _focused_interactable != null:
+		var updated_prompt: String = _read_prompt_text(_focused_interactable)
+		if updated_prompt != _focused_prompt_text:
+			_focused_prompt_text = updated_prompt
+			GameState.notify_interaction_prompt(true, _focused_prompt_text)
 
 	if _focused_interactable != null and Input.is_action_just_pressed(&"interact"):
-		if _focused_interactable.has_method(&"interact"):
-			_focused_interactable.call(&"interact", self)
+		var target_to_use: Node2D = _focused_interactable
+		if target_to_use.has_method(&"interact"):
+			target_to_use.call(&"interact", self)
+			if is_on_floor() and absf(velocity.x) < 12.0:
+				_interact_anim_timer = 0.22
+		# Re-evaluate immediately in case target became ineligible (e.g. collected).
+		if not is_instance_valid(_focused_interactable) or not _is_interactable_eligible(_focused_interactable):
+			_clear_interaction_focus()
+
+
+func _clear_interaction_focus() -> void:
+	if _focused_interactable != null and is_instance_valid(_focused_interactable):
+		if _focused_interactable.has_method(&"set_focused"):
+			_focused_interactable.call(&"set_focused", false)
+	if _focused_interactable != null or not _focused_prompt_text.is_empty():
+		_focused_interactable = null
+		_focused_prompt_text = ""
+		if _interact_prompt != null:
+			_interact_prompt.detach()
+		GameState.notify_interaction_prompt(false, "")
+
+
+func _read_prompt_text(target: Node2D) -> String:
+	if target != null and target.has_method(&"get_interaction_prompt"):
+		return String(target.call(&"get_interaction_prompt"))
+	return "[E] Interagir"
+
+
+func _is_interactable_eligible(node: Node2D) -> bool:
+	if node == null or not is_instance_valid(node) or not node.is_in_group(&"interactable"):
+		return false
+	if node.has_method(&"can_interact"):
+		return bool(node.call(&"can_interact"))
+	return true
 
 
 func _find_closest_interactable() -> Node2D:
 	var closest: Node2D = null
 	var closest_dist_sq: float = INF
+	var origin: Vector2 = _interact_detector.global_position
 
 	for area: Area2D in _interact_detector.get_overlapping_areas():
-		if not area.is_in_group(&"interactable"):
+		if not _is_interactable_eligible(area):
 			continue
-		var dist_sq: float = global_position.distance_squared_to(area.global_position)
-		if dist_sq < closest_dist_sq:
+		var dist_sq: float = origin.distance_squared_to(area.global_position)
+		if dist_sq < closest_dist_sq or (
+			is_equal_approx(dist_sq, closest_dist_sq)
+			and closest != null
+			and area.get_instance_id() < closest.get_instance_id()
+		):
 			closest_dist_sq = dist_sq
 			closest = area
 
 	for body: Node2D in _interact_detector.get_overlapping_bodies():
-		if not body.is_in_group(&"interactable"):
+		if not _is_interactable_eligible(body):
 			continue
-		var dist_sq: float = global_position.distance_squared_to(body.global_position)
-		if dist_sq < closest_dist_sq:
+		var dist_sq: float = origin.distance_squared_to(body.global_position)
+		if dist_sq < closest_dist_sq or (
+			is_equal_approx(dist_sq, closest_dist_sq)
+			and closest != null
+			and body.get_instance_id() < closest.get_instance_id()
+		):
 			closest_dist_sq = dist_sq
 			closest = body
 
@@ -499,6 +564,9 @@ func _update_animation() -> void:
 		return
 	if _hurt_shock_timer > 0.0 or is_taking_hazard_damage():
 		_play_anim(&"hurt_shock")
+		return
+	if _interact_anim_timer > 0.0 and is_on_floor() and absf(velocity.x) < 12.0:
+		_play_anim(&"interact_back")
 		return
 	if not is_on_floor():
 		_play_anim(&"jump" if velocity.y < 0.0 else &"fall")

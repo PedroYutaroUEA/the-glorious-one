@@ -9,6 +9,15 @@ const SCENE_TRACKING_SENTRY: PackedScene = preload("res://entities/hazards/track
 const SCENE_MOB_PROJECTILE: PackedScene = preload("res://entities/hazards/mob_projectile.tscn")
 const SCENE_MOB_SMALL: PackedScene = preload("res://entities/mobs/mob_small.tscn")
 const SCENE_MOB_MEDIUM: PackedScene = preload("res://entities/mobs/mob_medium.tscn")
+const SCENE_WAKE_CAPSULE: PackedScene = preload("res://entities/interactables/wake_capsule.tscn")
+const SCENE_BULKHEAD_DOOR: PackedScene = preload("res://entities/interactables/bulkhead_door.tscn")
+const SCENE_RSA_TERMINAL: PackedScene = preload("res://entities/interactables/rsa_terminal.tscn")
+const SCENE_SWITCH_LEVER: PackedScene = preload("res://entities/interactables/switch_lever.tscn")
+const SCENE_PULSE_SENSOR: PackedScene = preload("res://entities/interactables/pulse_sensor.tscn")
+const SCENE_WARNING_SIGN: PackedScene = preload("res://entities/interactables/warning_sign.tscn")
+const SCENE_FALSE_MEMORY: PackedScene = preload("res://entities/collectibles/false_memory.tscn")
+const SCENE_QUANTUM_KEY: PackedScene = preload("res://entities/collectibles/quantum_key.tscn")
+const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/data_document.tscn")
 
 @export var initial_room_id: StringName = &"sector_1"
 @export var transition_cooldown_sec: float = 0.22
@@ -30,6 +39,8 @@ var _latest_hp: float = 100.0
 var _latest_max_hp: float = 100.0
 var _latest_stamina: float = 100.0
 var _latest_max_stamina: float = 100.0
+var _active_prompt_text: String = ""
+var _last_event_log: String = ""
 
 
 func _ready() -> void:
@@ -41,6 +52,12 @@ func _ready() -> void:
 	GameState.player_died.connect(_on_player_died)
 	GameState.player_health_changed.connect(_on_player_health_changed)
 	GameState.player_stamina_changed.connect(_on_player_stamina_changed)
+	GameState.interaction_prompt_changed.connect(_on_interaction_prompt_changed)
+	GameState.false_memory_collected.connect(_on_false_memory_collected)
+	GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
+	GameState.document_collected.connect(_on_document_collected)
+	GameState.rsa_terminal_interacted.connect(_on_rsa_terminal_interacted)
+	GuideManager.message_requested.connect(_on_guide_message_requested)
 	TimeManager.rain_state_changed.connect(_on_rain_state_changed)
 
 	var start_room: BaseRoom = _rooms.get(initial_room_id, null) as BaseRoom
@@ -147,6 +164,44 @@ func _build_block2_mockup_rooms() -> void:
 		if spawn_s1 != null:
 			spawn_s1.position = Vector2(96.0, 208.0)
 
+		# Block 2.5 Sector 1: Wake Capsule, False Memory #1, Lever/Pulse Sensor & Exit Bulkhead
+		var capsule: WakeCapsule = SCENE_WAKE_CAPSULE.instantiate() as WakeCapsule
+		capsule.name = "WakeCapsule"
+		capsule.persistent_id = &"s1_wake_capsule"
+		capsule.initial_state = WakeCapsule.CapsuleState.OPEN
+		capsule.position = Vector2(64.0, 208.0)
+		room_s1.entities_container.add_child(capsule)
+
+		var mem_s1: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
+		mem_s1.name = "FalseMemoryS1"
+		mem_s1.memory_id = &"mem_s1_capsule"
+		mem_s1.memory_text = "Memória Falsa #01: 'Os habitantes de Alpha-5 sofreram corrupção neural. Corrija-os pelo bem da colônia.'"
+		mem_s1.position = Vector2(112.0, 164.0)
+		room_s1.entities_container.add_child(mem_s1)
+
+		var lever_s1: SwitchLever = SCENE_SWITCH_LEVER.instantiate() as SwitchLever
+		lever_s1.name = "ExitLever"
+		lever_s1.mechanism_id = &"s1_exit_lever"
+		lever_s1.position = Vector2(256.0, 144.0)
+		room_s1.entities_container.add_child(lever_s1)
+
+		var sensor_s1: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+		sensor_s1.name = "ExitPulseSensor"
+		sensor_s1.mechanism_id = &"s1_pulse_sensor"
+		sensor_s1.latched = true
+		sensor_s1.position = Vector2(352.0, 184.0)
+		room_s1.entities_container.add_child(sensor_s1)
+
+		var door_s1: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+		door_s1.name = "ExitBulkhead"
+		door_s1.persistent_id = &"s1_exit_door"
+		door_s1.required_mechanism_ids = [&"s1_exit_lever", &"s1_pulse_sensor"]
+		door_s1.require_all_mechanisms = false
+		door_s1.auto_open_on_unlock = true
+		door_s1.locked_hint_text = "Comporta selada — acione a alavanca superior ou dispare um pulso no sensor."
+		door_s1.position = Vector2(384.0, 208.0)
+		room_s1.entities_container.add_child(door_s1)
+
 	if room_s2 != null:
 		room_s2.set_terrain_tileset(TS_SECTOR_2)
 		var s2_cells: Array[Vector2i] = []
@@ -187,6 +242,28 @@ func _build_block2_mockup_rooms() -> void:
 		_spawn_mob_small(room_s2, &"MobSmallPlatform", Vector2(920.0, 144.0), 2404)
 		_spawn_mob_medium(room_s2, &"MobMediumRanged", Vector2(936.0, 208.0), 2405, MobMedium.AttackStyle.RANGED)
 		_spawn_mob_medium(room_s2, &"MobMediumHybrid", Vector2(1112.0, 208.0), 2406, MobMedium.AttackStyle.HYBRID)
+
+		# Block 2.5 Sector 2: False Memory #2 (main route), Guide Warning Sign & off-route Quantum Key
+		var mem_s2: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
+		mem_s2.name = "FalseMemoryS2"
+		mem_s2.memory_id = &"mem_s2_surface"
+		mem_s2.memory_text = "Memória Falsa #02: 'As ruínas a leste estão contaminadas. Obedeça às diretrizes do Guia.'"
+		mem_s2.position = Vector2(264.0, 148.0)
+		room_s2.entities_container.add_child(mem_s2)
+
+		var sign_s2: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
+		sign_s2.name = "WarningSignS2"
+		sign_s2.persistent_id = &"s2_forbidden_sign"
+		sign_s2.warning_title = "ÁREA CONTAMINADA — NÃO ENTRE"
+		sign_s2.guide_warning_text = "ALERTA DO GUIA: Desvio detectado acima das ruínas. Retorne imediatamente à rota autorizada."
+		sign_s2.position = Vector2(992.0, 208.0)
+		room_s2.entities_container.add_child(sign_s2)
+
+		var qkey_s2: QuantumKey = SCENE_QUANTUM_KEY.instantiate() as QuantumKey
+		qkey_s2.name = "QuantumKey"
+		qkey_s2.persistent_id = &"s2_quantum_key"
+		qkey_s2.position = Vector2(1072.0, 100.0)
+		room_s2.entities_container.add_child(qkey_s2)
 
 	if room_s3 != null:
 		room_s3.set_terrain_tileset(TS_SECTOR_3)
@@ -241,6 +318,46 @@ func _build_block2_mockup_rooms() -> void:
 
 		# Mob placed under TrackingSentryCeiling FOV to verify sentry ignores Mobs (layer 4)
 		_spawn_mob_small(room_s3, &"MobSmallSentryCheck", Vector2(616.0, 208.0), 2407)
+
+		# Block 2.5 Sector 3: Bunker Warning Sign, Pulse Sensor -> Vault Bulkhead, Document & RSA Terminal
+		var sign_s3: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
+		sign_s3.name = "WarningSignS3"
+		sign_s3.persistent_id = &"s3_bunker_sign"
+		sign_s3.warning_title = "BUNKER SELADO — ZONA PROIBIDA"
+		sign_s3.guide_warning_text = "SINAL DO GUIA INSTÁVEL: Interrompa a invasão do setor restrito."
+		sign_s3.position = Vector2(144.0, 208.0)
+		room_s3.entities_container.add_child(sign_s3)
+
+		var sensor_s3: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+		sensor_s3.name = "VaultPulseSensor"
+		sensor_s3.mechanism_id = &"s3_vault_sensor"
+		sensor_s3.latched = true
+		sensor_s3.position = Vector2(688.0, 184.0)
+		room_s3.entities_container.add_child(sensor_s3)
+
+		var door_s3: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+		door_s3.name = "VaultBulkhead"
+		door_s3.persistent_id = &"s3_vault_door"
+		door_s3.required_mechanism_ids = [&"s3_vault_sensor"]
+		door_s3.auto_open_on_unlock = true
+		door_s3.locked_hint_text = "Comporta do bunker selada — energize o Sensor de Pulso ao lado."
+		door_s3.position = Vector2(720.0, 208.0)
+		room_s3.entities_container.add_child(door_s3)
+
+		var doc_s3: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
+		doc_s3.name = "BunkerDocument"
+		doc_s3.document_id = &"doc_s3_doi_log"
+		doc_s3.document_title = "Pendrive #01 — Registro Biológico de Alpha-5"
+		doc_s3.document_doi = "10.48550/arXiv.2026.ALPHA5-DOC01"
+		doc_s3.position = Vector2(752.0, 196.0)
+		room_s3.entities_container.add_child(doc_s3)
+
+		var terminal_s3: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
+		terminal_s3.name = "RSATerminal"
+		terminal_s3.persistent_id = &"s3_rsa_terminal"
+		terminal_s3.initial_state = RSATerminal.TerminalState.ACTIVE
+		terminal_s3.position = Vector2(792.0, 208.0)
+		room_s3.entities_container.add_child(terminal_s3)
 
 
 func _spawn_mob_small(room: BaseRoom, mob_name: StringName, pos: Vector2, mob_seed: int) -> void:
@@ -376,13 +493,44 @@ func _on_player_stamina_changed(current_stamina: float, max_stamina: float) -> v
 	_latest_max_stamina = max_stamina
 
 
+func _on_interaction_prompt_changed(is_visible: bool, prompt_text: String) -> void:
+	_active_prompt_text = prompt_text if is_visible else ""
+
+
+func _on_false_memory_collected(memory_id: StringName, total_collected: int) -> void:
+	_last_event_log = "Memory %s collected (%d)" % [String(memory_id), total_collected]
+
+
+func _on_quantum_key_acquired() -> void:
+	_last_event_log = "Quantum Key acquired!"
+
+
+func _on_document_collected(_doc_id: StringName, title: String, doi: String, _total: int) -> void:
+	_last_event_log = "Doc: %s [DOI: %s]" % [title, doi]
+
+
+func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, has_key: bool) -> void:
+	if state == &"decrypted":
+		_last_event_log = "RSA Terminal DECRYPTED (truth_discovered=true)"
+	elif not has_key:
+		_last_event_log = "RSA Terminal LOCKED (Quantum Key required)"
+
+
+func _on_guide_message_requested(text: String, _msg_type: GuideManager.MessageType, _duration: float) -> void:
+	_last_event_log = text
+
+
 func _update_debug_hud() -> void:
 	var room_name: String = String(_active_room.room_id) if _active_room != null else "none"
 	var hazard_label: String = "WATER!" if _player.is_in_water() else ("RAIN!" if _player.is_taking_rain_damage() else ("SHELTER" if _player.is_exposed_to_rain else "DRY"))
 	var anim_name: String = String(_player.get_current_animation_name())
+	var key_label: String = "YES" if GameState.has_quantum_key else "NO"
+	var truth_label: String = "YES" if GameState.truth_discovered else "NO"
+	var prompt_line: String = ("  |  Focus: %s" % _active_prompt_text) if not _active_prompt_text.is_empty() else ""
+	var event_line: String = ("\nLog: %s" % _last_event_log) if not _last_event_log.is_empty() else ""
 	_debug_label.text = (
-		"Sector: %s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Converted: %d\n"
-		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [F/LMB] Pulse  [P] Projectile  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector"
+		"Sector: %s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Conv: %d  |  Mem: %d  Key: %s  Doc: %d  Truth: %s%s\n"
+		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [E] Interact  [F/LMB] Pulse  [P] Proj  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector%s"
 	) % [
 		room_name,
 		_sector_parallax.current_climate_label,
@@ -391,4 +539,10 @@ func _update_debug_hud() -> void:
 		_latest_max_hp,
 		hazard_label,
 		GameState.mobs_converted,
+		GameState.collected_memories.size(),
+		key_label,
+		GameState.get_collected_document_count(),
+		truth_label,
+		prompt_line,
+		event_line,
 	]

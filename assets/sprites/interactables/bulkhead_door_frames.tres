@@ -1,0 +1,90 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/interactables/bulkhead_door.png" id="1_r3xvs"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_g030t"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(64, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_gl6hk"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(32, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_btwrl"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(0, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_o2xjp"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(0, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6poh8"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(96, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5071f"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(32, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6lrha"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(64, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2wb2s"]
+atlas = ExtResource("1_r3xvs")
+region = Rect2(96, 0, 32, 48)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_g030t")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_gl6hk")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_btwrl")
+}],
+"loop": 0,
+"name": &"closing",
+"speed": 9.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_o2xjp")
+}],
+"loop": 0,
+"name": &"locked",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_6poh8")
+}],
+"loop": 0,
+"name": &"open",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_5071f")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_6lrha")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_2wb2s")
+}],
+"loop": 0,
+"name": &"opening",
+"speed": 9.0
+}]
