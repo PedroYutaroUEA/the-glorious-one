@@ -185,6 +185,55 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	GameState.notify_player_stamina(stamina, max_stamina)
 
 
+func export_save_state() -> Dictionary:
+	return {
+		"x": global_position.x,
+		"y": global_position.y,
+		"facing": facing_direction,
+		"health": max_health if _is_dead else clampf(health, 1.0, max_health),
+		"stamina": clampf(stamina, 0.0, max_stamina),
+		"stamina_exhausted": _stamina_exhausted,
+		"stamina_regen_timer": maxf(_stamina_regen_timer, 0.0),
+		"dry_timer": maxf(_dry_timer, 0.0),
+		"hurt_shock_timer": 0.0 if _is_dead else maxf(_hurt_shock_timer, 0.0),
+		"invuln_timer": 0.0 if _is_dead else maxf(_invuln_timer, 0.0),
+	}
+
+
+func restore_save_state(state: Dictionary, apply_position: bool = true) -> void:
+	if apply_position and state.has("x") and state.has("y"):
+		var sx: float = float(state["x"])
+		var sy: float = float(state["y"])
+		if is_finite(sx) and is_finite(sy):
+			global_position = Vector2(sx, sy)
+	velocity = Vector2.ZERO
+	_is_dead = false
+	_transition_frozen = false
+	facing_direction = -1 if int(state.get("facing", 1)) < 0 else 1
+	_sprite.flip_h = (facing_direction < 0)
+	health = clampf(float(state.get("health", max_health)), 1.0, max_health)
+	stamina = clampf(float(state.get("stamina", max_stamina)), 0.0, max_stamina)
+	_stamina_exhausted = bool(state.get("stamina_exhausted", false))
+	_stamina_regen_timer = maxf(float(state.get("stamina_regen_timer", 0.0)), 0.0)
+	_dry_timer = maxf(float(state.get("dry_timer", 0.0)), 0.0)
+	_hurt_shock_timer = maxf(float(state.get("hurt_shock_timer", 0.0)), 0.0)
+	_invuln_timer = maxf(float(state.get("invuln_timer", 0.0)), 0.0)
+	_damage_flash_clock = 0.0
+	_pulse_anim_timer = 0.0
+	_interact_anim_timer = 0.0
+	_is_sprinting_active = false
+	_clear_interaction_focus()
+	_visual_pivot.modulate = Color.WHITE
+	_sparks_vfx.visible = false
+	_sparks_vfx.stop()
+	_sprite.play(&"idle_side")
+	_active_hazard_shapes.clear()
+	_active_hazard_areas.clear()
+	_sync_water_state()
+	GameState.notify_player_health(health, max_health)
+	GameState.notify_player_stamina(stamina, max_stamina)
+
+
 func apply_instant_damage(amount: float, cause: StringName = &"mob") -> void:
 	if _is_dead or amount <= 0.0 or _invuln_timer > 0.0:
 		return

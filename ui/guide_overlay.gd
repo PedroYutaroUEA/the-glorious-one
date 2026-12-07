@@ -18,7 +18,10 @@ func _ready() -> void:
 	GameState.ending_triggered.connect(_on_ending_triggered)
 	TimeManager.phase_changed.connect(_on_phase_changed)
 
-	_ending_three_active = (GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE)
+	_ending_three_active = (
+		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
+		or GuideManager.is_terminated
+	)
 	_sync_overlay()
 
 

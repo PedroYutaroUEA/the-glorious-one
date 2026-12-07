@@ -79,7 +79,10 @@ func _ready() -> void:
 	if not RenderingServer.frame_pre_draw.is_connected(sync_to_camera):
 		RenderingServer.frame_pre_draw.connect(sync_to_camera)
 
-	_ending_three_active = (GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE)
+	_ending_three_active = (
+		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
+		or GuideManager.is_terminated
+	)
 	_apply_climate_color(TimeManager.current_phase, true)
 	sync_to_camera()
 

@@ -19,6 +19,7 @@ const SCENE_FALSE_MEMORY: PackedScene = preload("res://entities/collectibles/fal
 const SCENE_QUANTUM_KEY: PackedScene = preload("res://entities/collectibles/quantum_key.tscn")
 const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/data_document.tscn")
 const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curtain.tscn")
+const DEV_MODE_ENABLED: bool = false
 
 @export var initial_room_id: StringName = &"sector_1"
 @export var transition_cooldown_sec: float = 0.22
@@ -29,13 +30,17 @@ const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curta
 @onready var _guide_overlay: GuideOverlay = $GuideOverlay
 @onready var _guide_director: GuideDirector = $GuideDirector
 @onready var _hostile_controller: HostileEncounterController = $HostileEncounterController
+@onready var _rsa_screen: RSATerminalScreen = $RSATerminalScreen
 @onready var _ending_screen: EndingThreeScreen = $EndingThreeScreen
+@onready var _unified_ending_screen: EndingScreen = $EndingScreen
+@onready var _pause_menu: PauseMenu = $PauseMenu
 @onready var _rooms_container: Node2D = $Rooms
 @onready var _player: Player = $Player
 @onready var _camera: RoomCamera = $RoomCamera
 @onready var _debug_canvas: CanvasLayer = $DebugCanvas
 @onready var _debug_label: Label = $DebugCanvas/DebugLabel
 
+var dev_mode_enabled: bool = DEV_MODE_ENABLED
 var _transition_curtain: TransitionCurtain = null
 
 var _rooms: Dictionary = {}
@@ -61,12 +66,26 @@ var _last_event_log: String = ""
 
 
 func _ready() -> void:
+	SaveManager.register_world_controller(self)
+	_debug_canvas.visible = SaveManager.debug_canvas_enabled
+	if not SaveManager.settings_changed.is_connected(_on_settings_changed):
+		SaveManager.settings_changed.connect(_on_settings_changed)
+
 	_transition_curtain = get_node_or_null(^"TransitionCurtain") as TransitionCurtain
 	if _transition_curtain == null:
 		_transition_curtain = SCENE_TRANSITION_CURTAIN.instantiate() as TransitionCurtain
 		_transition_curtain.name = "TransitionCurtain"
 		add_child(_transition_curtain)
 
+	# Phase 1 (Pre-build): hydrate GameState/room_seeds/TimeManager/GuideManager BEFORE
+	# building rooms so procedural seeds match and collectibles/doors restore on _ready().
+	var pending_save: Dictionary = SaveManager.consume_pending_continue()
+	var is_continuing: bool = not pending_save.is_empty()
+	if is_continuing:
+		SaveManager.set_suppress_autosave(true)
+		SaveManager.apply_autoload_state(pending_save)
+
+	# Phase 2 (Room & entity construction)
 	_build_block2_mockup_rooms()
 	_build_procgen_mockup_rooms()
 	_register_rooms()
@@ -74,6 +93,14 @@ func _ready() -> void:
 	_camera.follow_target = _player
 	_camera.transition_finished.connect(_on_camera_transition_finished)
 	_hostile_controller.bind_context(_player, _ending_screen)
+	_hostile_controller.encounter_started.connect(_on_hostile_encounter_started)
+	if _pause_menu != null:
+		_pause_menu.bind_modal_blockers(
+			_rsa_screen,
+			_ending_screen,
+			_unified_ending_screen,
+			_transition_curtain
+		)
 	TimeManager.start_cycle()
 	GameState.player_died.connect(_on_player_died)
 	GameState.player_health_changed.connect(_on_player_health_changed)
@@ -86,13 +113,140 @@ func _ready() -> void:
 	GuideManager.message_requested.connect(_on_guide_message_requested)
 	TimeManager.rain_state_changed.connect(_on_rain_state_changed)
 
-	var start_room: BaseRoom = _rooms.get(initial_room_id, null) as BaseRoom
+	# Phase 3 (Post-build): enter target room only after all rooms & entities exist.
+	var target_room_id: StringName = initial_room_id
+	if is_continuing and _rooms.has(GameState.current_room_id):
+		target_room_id = GameState.current_room_id
+
+	var start_room: BaseRoom = _rooms.get(target_room_id, null) as BaseRoom
 	if start_room == null and not _rooms.is_empty():
 		var first_key: Variant = _rooms.keys()[0]
 		start_room = _rooms[first_key] as BaseRoom
 
+	var target_spawn_pos: Vector2 = Vector2.ZERO
 	if start_room != null:
-		_enter_room(start_room, start_room.get_spawn_position(&"default"), true)
+		target_spawn_pos = start_room.get_spawn_position(&"default")
+		if is_continuing:
+			var p_data: Dictionary = pending_save.get("player", {}) as Dictionary
+			if p_data.has("x") and p_data.has("y"):
+				var saved_pos: Vector2 = Vector2(float(p_data["x"]), float(p_data["y"]))
+				if start_room.get_world_bounds().grow(32.0).has_point(saved_pos):
+					target_spawn_pos = saved_pos
+			if _guide_director != null:
+				_guide_director.restore_state(pending_save.get("guide_director", {}) as Dictionary)
+				_guide_director.set_suppress_room_events(true)
+		_enter_room(start_room, target_spawn_pos, true, false)
+
+	if is_continuing:
+		_finalize_continue_post_build(pending_save)
+		if _guide_director != null:
+			_guide_director.set_suppress_room_events(false)
+		SaveManager.set_suppress_autosave(false)
+
+
+func _exit_tree() -> void:
+	SaveManager.unregister_world_controller(self)
+	if SaveManager.settings_changed.is_connected(_on_settings_changed):
+		SaveManager.settings_changed.disconnect(_on_settings_changed)
+
+
+func _on_settings_changed() -> void:
+	if _debug_canvas != null and is_instance_valid(_debug_canvas):
+		_debug_canvas.visible = SaveManager.debug_canvas_enabled
+
+
+func _finalize_continue_post_build(save_data: Dictionary) -> void:
+	var player_data: Dictionary = save_data.get("player", {}) as Dictionary
+	if _player != null and not player_data.is_empty():
+		_player.restore_save_state(player_data, false)
+
+	var time_data: Dictionary = save_data.get("time", {}) as Dictionary
+	if not time_data.is_empty():
+		TimeManager.restore_state(
+			int(time_data.get("day_count", 1)),
+			time_data.get("phase", TimeManager.Phase.DAY) as TimeManager.Phase,
+			float(time_data.get("elapsed_time", 0.0))
+		)
+	_sector_parallax._apply_climate_color(TimeManager.current_phase, true)
+
+	var boss_data: Dictionary = save_data.get("bossfight", {}) as Dictionary
+	var boss_active: bool = bool(boss_data.get("active", false))
+
+	var guide_data: Dictionary = save_data.get("guide", {}) as Dictionary
+	if not guide_data.is_empty():
+		var saved_terminated: bool = bool(guide_data.get("is_terminated", false))
+		var saved_mode: GuideManager.GuideMode = guide_data.get("current_mode", GuideManager.GuideMode.PASSIVE) as GuideManager.GuideMode
+		var saved_integrity: float = float(guide_data.get("signal_integrity", 100.0))
+		# Only downgrade HOSTILE if there is no active bossfight to restore (prevents locked portals).
+		if not saved_terminated and saved_mode == GuideManager.GuideMode.HOSTILE and not boss_active:
+			if GameState.current_sector == GameState.SectorId.HIDDEN_TERMINAL:
+				saved_mode = GuideManager.GuideMode.OFFLINE
+				saved_integrity = 0.0
+			elif TimeManager.is_night():
+				saved_mode = GuideManager.GuideMode.INTERFERENCE
+			else:
+				saved_mode = GuideManager.GuideMode.PASSIVE
+		GuideManager.restore_state(saved_terminated, saved_mode, saved_integrity)
+		var hint_data: Dictionary = guide_data.get("directional_hint", {}) as Dictionary
+		if not hint_data.is_empty():
+			GuideManager.restore_directional_hint(
+				bool(hint_data.get("active", false)),
+				Vector2(float(hint_data.get("dir_x", 0.0)), float(hint_data.get("dir_y", 0.0))),
+				String(hint_data.get("label", ""))
+			)
+
+	var rsa_data: Dictionary = save_data.get("rsa_screen", {}) as Dictionary
+	if _rsa_screen != null:
+		var played_once: bool = bool(rsa_data.get("played_decrypt_once", GameState.truth_discovered))
+		_rsa_screen.set_played_decrypt_anim(played_once)
+
+	var sentries_data: Dictionary = save_data.get("sentries", {}) as Dictionary
+	if not sentries_data.is_empty():
+		_restore_sentries_state(sentries_data)
+
+	if _hostile_controller != null and boss_active and not GuideManager.is_terminated:
+		_hostile_controller.restore_state(boss_data)
+
+	_sync_rain_exposure()
+	_sector_parallax.sync_to_camera()
+
+
+func export_world_save_state() -> Dictionary:
+	var sentries_out: Dictionary = {}
+	for room_val: Variant in _rooms.values():
+		var room: BaseRoom = room_val as BaseRoom
+		if room == null or room.entities_container == null:
+			continue
+		for child: Node in room.entities_container.get_children():
+			if child.is_in_group(&"laser_sentries") and child.has_method(&"get_persistent_id") and child.has_method(&"export_state"):
+				var sid: String = String(child.call(&"get_persistent_id"))
+				sentries_out[sid] = child.call(&"export_state")
+
+	return {
+		"player": _player.export_save_state() if _player != null else {},
+		"guide_director": _guide_director.export_state() if _guide_director != null else {},
+		"rsa_screen": {
+			"played_decrypt_once": _rsa_screen.has_played_decrypt_anim() if _rsa_screen != null else false,
+		},
+		"sentries": sentries_out,
+		"bossfight": _hostile_controller.export_state() if _hostile_controller != null else {"active": false},
+	}
+
+
+func _restore_sentries_state(sentries_data: Dictionary) -> void:
+	for room_val: Variant in _rooms.values():
+		var room: BaseRoom = room_val as BaseRoom
+		if room == null or room.entities_container == null:
+			continue
+		for child: Node in room.entities_container.get_children():
+			if child.is_in_group(&"laser_sentries") and child.has_method(&"get_persistent_id") and child.has_method(&"restore_state"):
+				var sid: StringName = child.call(&"get_persistent_id") as StringName
+				if sentries_data.has(sid):
+					child.call(&"restore_state", sentries_data[sid])
+
+
+func _on_hostile_encounter_started(_core_box: HostileDialogBox) -> void:
+	SaveManager.request_autosave(&"bossfight_started")
 
 
 func _process(delta: float) -> void:
@@ -131,7 +285,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F3:
 			_debug_canvas.visible = not _debug_canvas.visible
 		KEY_R:
-			_reseed_active_procgen_room()
+			if dev_mode_enabled:
+				_reseed_active_procgen_room()
 		KEY_TAB:
 			_jump_to_next_sector()
 
@@ -551,10 +706,11 @@ func _reseed_active_procgen_room() -> void:
 	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 
-	var cur_seed: int = int(_proc_room_seeds.get(_active_room.room_id, GameState.get_room_seed(_active_room.room_id)))
+	var cur_seed: int = GameState.get_room_seed(_active_room.room_id)
 	var next_seed: int = int((cur_seed * 1664525 + 1013904223) & 0x7FFFFFFF)
 	if next_seed == cur_seed:
 		next_seed += 1
+	GameState.set_room_seed(_active_room.room_id, next_seed)
 	_proc_room_seeds[_active_room.room_id] = next_seed
 
 	_populate_procgen_room(_active_room, next_seed)
@@ -575,6 +731,7 @@ func _reseed_active_procgen_room() -> void:
 	)
 	_sector_parallax.sync_to_camera()
 	_last_event_log = "ProcGen %s re-seeded -> %d" % [String(_active_room.room_id), next_seed]
+	SaveManager.request_autosave(&"room_reseed")
 
 
 func _spawn_mob_small(room: BaseRoom, mob_name: StringName, pos: Vector2, mob_seed: int) -> void:
@@ -633,9 +790,16 @@ func _on_room_transition_triggered(
 	_enter_room(target_room, dest_pos, false)
 
 
-func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_camera: bool) -> void:
+func _enter_room(
+	target_room: BaseRoom,
+	player_global_pos: Vector2,
+	instant_camera: bool,
+	allow_autosave: bool = true
+) -> void:
 	if instant_camera or _transition_curtain == null:
 		_commit_room_switch(target_room, player_global_pos, instant_camera)
+		if allow_autosave:
+			SaveManager.request_autosave(&"room_transition")
 		return
 
 	var residual_vx: float = clampf(_player.velocity.x * 0.35, -45.0, 45.0)
@@ -647,6 +811,8 @@ func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_came
 		func() -> void:
 			_player.set_transition_frozen(false)
 			_transition_cooldown = transition_cooldown_sec
+			if allow_autosave:
+				SaveManager.request_autosave(&"room_transition")
 	)
 
 

@@ -94,6 +94,14 @@ func is_showing_locked() -> bool:
 	return _is_open and not _is_decrypted_view
 
 
+func has_played_decrypt_anim() -> bool:
+	return _played_decrypt_once
+
+
+func set_played_decrypt_anim(played: bool) -> void:
+	_played_decrypt_once = played
+
+
 func open_for_state(state: StringName, has_key: bool) -> void:
 	if state == &"off":
 		return

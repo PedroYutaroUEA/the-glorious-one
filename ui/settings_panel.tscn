@@ -1,0 +1,159 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://ui/settings_panel.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_panel.png" id="2_hud_panel"]
+
+[node name="SettingsPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="PanelRoot" type="Control" parent="."]
+layout_mode = 0
+offset_left = 328.0
+offset_top = 144.0
+offset_right = 952.0
+offset_bottom = 576.0
+
+[node name="PanelBg" type="NinePatchRect" parent="PanelRoot"]
+texture_filter = 1
+layout_mode = 0
+offset_right = 208.0
+offset_bottom = 144.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("2_hud_panel")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="TitleLabel" type="Label" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 36.0
+offset_top = 28.0
+offset_right = 588.0
+offset_bottom = 60.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 22
+text = "CONFIGURAÇÕES"
+horizontal_alignment = 1
+
+[node name="Divider" type="ColorRect" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 36.0
+offset_top = 68.0
+offset_right = 588.0
+offset_bottom = 71.0
+mouse_filter = 2
+color = Color(0.239216, 0.352941, 0.45098, 0.85)
+
+[node name="MasterLabel" type="Label" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 96.0
+offset_right = 236.0
+offset_bottom = 126.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Volume Master"
+vertical_alignment = 1
+
+[node name="MasterSlider" type="HSlider" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 244.0
+offset_top = 102.0
+offset_right = 504.0
+offset_bottom = 122.0
+focus_mode = 0
+max_value = 100.0
+step = 5.0
+value = 100.0
+
+[node name="MasterValue" type="Label" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 516.0
+offset_top = 96.0
+offset_right = 584.0
+offset_bottom = 126.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_font_sizes/font_size = 15
+text = "100%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="SfxLabel" type="Label" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 150.0
+offset_right = 236.0
+offset_bottom = 180.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Volume SFX"
+vertical_alignment = 1
+
+[node name="SfxSlider" type="HSlider" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 244.0
+offset_top = 156.0
+offset_right = 504.0
+offset_bottom = 176.0
+focus_mode = 0
+max_value = 100.0
+step = 5.0
+value = 100.0
+
+[node name="SfxValue" type="Label" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 516.0
+offset_top = 150.0
+offset_right = 584.0
+offset_bottom = 180.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_font_sizes/font_size = 15
+text = "100%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="FullscreenCheck" type="CheckButton" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 212.0
+offset_right = 580.0
+offset_bottom = 248.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Modo Tela Cheia (Fullscreen)"
+
+[node name="DebugCanvasCheck" type="CheckButton" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 266.0
+offset_right = 580.0
+offset_bottom = 302.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Debug Overlay [F3] ativo ao iniciar"
+
+[node name="BackButton" type="Button" parent="PanelRoot"]
+layout_mode = 0
+offset_left = 192.0
+offset_top = 348.0
+offset_right = 432.0
+offset_bottom = 392.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Voltar"

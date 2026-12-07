@@ -20,6 +20,7 @@ const CLONE_FRAMES: SpriteFrames = preload("res://assets/sprites/player/meowl_cl
 ## -1 selects deterministically from seed; 0..9 forces one of the 10 gradient ramps.
 @export_range(-1, 9) var body_ramp_override: int = -1
 @export_enum("Left:-1", "Right:1") var initial_facing: int = -1
+@export var persistent_id: StringName = &""
 
 @export_group("Physics")
 @export var gravity: float = 980.0
@@ -50,6 +51,7 @@ var _corruption_clock: float = 0.0
 var _ending_three_active: bool = false
 var _preview_climate_override: int = 0 # 0 = follow autoloads, 1 = Day, 2 = Night, 3 = Fim 3
 var _hit_tween: Tween = null
+var _resolved_id: StringName = &""
 
 
 func _ready() -> void:
@@ -69,9 +71,14 @@ func _ready() -> void:
 	GuideManager.guide_os_terminated.connect(_on_guide_os_terminated)
 	GameState.ending_triggered.connect(_on_ending_triggered)
 
-	_ending_three_active = (GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE)
+	_ending_three_active = (
+		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
+		or GuideManager.is_terminated
+	)
 	_sync_corruption_shader()
 	_on_mob_ready()
+	_resolved_id = resolve_persistent_id()
+	_restore_persistent_state()
 
 
 func _process(delta: float) -> void:
@@ -96,22 +103,60 @@ func _physics_process(delta: float) -> void:
 
 func receive_correction_pulse(_origin: Vector2) -> void:
 	if not is_converted:
-		is_converted = true
-		velocity.x = 0.0
-		_set_state(&"converted")
-		_on_converted()
-
-		body_sprite.visible = false
-		head_sprite.visible = false
-		clone_sprite.visible = true
-		clone_sprite.flip_h = (facing_direction < 0)
-		clone_sprite.play(&"clone_side")
-		_set_shader_corruption(0.0)
-
-		GameState.register_mob_converted()
+		_apply_converted_visuals()
+		GameState.mark_mob_converted(get_persistent_id(), global_position, facing_direction)
 		converted_to_clone.emit(self)
 
 	_play_conversion_feedback()
+
+
+func resolve_persistent_id() -> StringName:
+	if persistent_id != &"":
+		return persistent_id
+	var parent_cursor: Node = get_parent()
+	while parent_cursor != null:
+		if parent_cursor is BaseRoom:
+			var room: BaseRoom = parent_cursor as BaseRoom
+			if room.use_procedural_gen:
+				return StringName("%s:%d:%s" % [String(room.room_id), GameState.get_room_seed(room.room_id), name])
+			return StringName("%s:%s" % [String(room.room_id), name])
+		parent_cursor = parent_cursor.get_parent()
+	return StringName(name)
+
+
+func get_persistent_id() -> StringName:
+	if _resolved_id == &"":
+		_resolved_id = resolve_persistent_id()
+	return _resolved_id
+
+
+func _restore_persistent_state() -> void:
+	var mob_id: StringName = get_persistent_id()
+	if not GameState.is_mob_converted(mob_id):
+		return
+	var saved: Dictionary = GameState.get_converted_mob_data(mob_id)
+	if saved.has("x") and saved.has("y"):
+		var sx: float = float(saved["x"])
+		var sy: float = float(saved["y"])
+		if is_finite(sx) and is_finite(sy):
+			global_position = Vector2(sx, sy)
+	if saved.has("facing"):
+		set_facing(int(saved["facing"]))
+	_apply_converted_visuals()
+
+
+func _apply_converted_visuals() -> void:
+	is_converted = true
+	velocity.x = 0.0
+	_set_state(&"converted")
+	_on_converted()
+
+	body_sprite.visible = false
+	head_sprite.visible = false
+	clone_sprite.visible = true
+	clone_sprite.flip_h = (facing_direction < 0)
+	clone_sprite.play(&"clone_side")
+	_set_shader_corruption(0.0)
 
 
 func set_preview_climate(mode: int) -> void:

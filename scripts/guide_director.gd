@@ -26,6 +26,7 @@ var _question_cycle_index: int = 0
 var _conversion_praise_sent: bool = false
 var _night_warning_sent: bool = false
 var _pending_hunger_timer: float = -1.0
+var _suppress_room_events: bool = false
 
 
 func _ready() -> void:
@@ -75,7 +76,56 @@ func _trigger_contextual_evasion(question_id: StringName) -> void:
 			return
 
 
+func set_suppress_room_events(suppressed: bool) -> void:
+	_suppress_room_events = suppressed
+
+
+func export_state() -> Dictionary:
+	var sectors_out: Array[int] = []
+	for sec_key: Variant in _visited_sectors.keys():
+		if bool(_visited_sectors[sec_key]):
+			sectors_out.append(int(sec_key))
+
+	var evasions_out: Array[String] = []
+	for ev_key: Variant in _triggered_evasions.keys():
+		if bool(_triggered_evasions[ev_key]):
+			evasions_out.append(String(ev_key))
+
+	return {
+		"visited_sectors": sectors_out,
+		"triggered_evasions": evasions_out,
+		"question_cycle_index": _question_cycle_index,
+		"conversion_praise_sent": _conversion_praise_sent,
+		"night_warning_sent": _night_warning_sent,
+		"pending_hunger_timer": _pending_hunger_timer,
+	}
+
+
+func restore_state(state: Dictionary) -> void:
+	_visited_sectors.clear()
+	var sectors_raw: Variant = state.get("visited_sectors", [])
+	if typeof(sectors_raw) == TYPE_ARRAY:
+		for s_val: Variant in (sectors_raw as Array):
+			var sec_id: GameState.SectorId = int(s_val) as GameState.SectorId
+			_visited_sectors[sec_id] = true
+
+	_triggered_evasions.clear()
+	var evasions_raw: Variant = state.get("triggered_evasions", [])
+	if typeof(evasions_raw) == TYPE_ARRAY:
+		for e_val: Variant in (evasions_raw as Array):
+			var q_sn: StringName = StringName(String(e_val))
+			if q_sn != &"":
+				_triggered_evasions[q_sn] = true
+
+	_question_cycle_index = maxi(int(state.get("question_cycle_index", 0)), 0)
+	_conversion_praise_sent = bool(state.get("conversion_praise_sent", false))
+	_night_warning_sent = bool(state.get("night_warning_sent", false))
+	_pending_hunger_timer = float(state.get("pending_hunger_timer", -1.0))
+
+
 func _on_room_changed(_room_id: StringName, sector: GameState.SectorId, _room_bounds: Rect2) -> void:
+	if _suppress_room_events:
+		return
 	if GuideManager.is_terminated or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 
@@ -144,6 +194,8 @@ func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _
 
 
 func _on_phase_changed(phase: TimeManager.Phase) -> void:
+	if _suppress_room_events:
+		return
 	if GuideManager.is_terminated or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 	if GameState.current_sector == GameState.SectorId.HIDDEN_TERMINAL:
