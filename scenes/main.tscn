@@ -47,6 +47,46 @@ room_size = Vector2(864, 240)
 has_foreground = true
 fg_profile = 3
 
+[node name="RoomProcCave" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(0, 480)
+room_id = &"proc_cave"
+sector = 2
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = true
+fg_profile = 3
+
+[node name="RoomProcShaft" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(1008, 480)
+room_id = &"proc_shaft"
+sector = 2
+room_size = Vector2(432, 720)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = true
+fg_profile = 2
+
+[node name="RoomProcSurface" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(1584, 480)
+room_id = &"proc_surface"
+sector = 1
+room_size = Vector2(1296, 240)
+is_sheltered = false
+use_procedural_gen = true
+has_foreground = false
+fg_profile = 0
+
+[node name="RoomProcRuins" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(3024, 480)
+room_id = &"proc_ruins"
+sector = 3
+room_size = Vector2(864, 480)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = false
+fg_profile = 0
+
 [node name="Player" parent="." unique_id=1020383970 instance=ExtResource("4_player")]
 position = Vector2(96, 208)
 
