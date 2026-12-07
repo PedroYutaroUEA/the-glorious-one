@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://world/base_room.gd" id="1_base_room_script"]
 [ext_resource type="TileSet" path="res://world/dev_tileset.tres" id="2_dev_tileset"]
 [ext_resource type="Script" path="res://world/room_transition.gd" id="3_room_transition_script"]
+[ext_resource type="TileSet" path="res://world/water_tileset.tres" id="4_water_tileset"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_vertical_edge"]
 size = Vector2(8, 720)
@@ -21,8 +22,8 @@ tile_set = ExtResource("2_dev_tileset")
 tile_set = ExtResource("2_dev_tileset")
 
 [node name="HazardLayer" type="TileMapLayer" parent="."]
-z_index = -1
-tile_set = ExtResource("2_dev_tileset")
+z_index = 2
+tile_set = ExtResource("4_water_tileset")
 
 [node name="Entities" type="Node2D" parent="."]
 

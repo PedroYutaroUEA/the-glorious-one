@@ -11,6 +11,8 @@ signal transition_finished(new_bounds: Rect2)
 var _current_bounds: Rect2 = Rect2(0.0, 0.0, 1280.0, 720.0)
 var _is_transitioning: bool = false
 var _has_initialized: bool = false
+var _static_framing: bool = false
+var _next_room_snap_instant: bool = false
 var _transition_tween: Tween = null
 
 
@@ -42,6 +44,7 @@ func snap_to_bounds(bounds: Rect2, instant: bool = false) -> void:
 	if instant or transition_duration <= 0.0:
 		_is_transitioning = false
 		global_position = target_pos
+		force_update_scroll()
 		transition_finished.emit(bounds)
 		return
 
@@ -58,7 +61,22 @@ func is_transitioning() -> bool:
 	return _is_transitioning
 
 
+func set_static_framing(enabled: bool) -> void:
+	_static_framing = enabled
+
+
+func is_static_framing() -> bool:
+	return _static_framing
+
+
+func request_instant_next_snap() -> void:
+	_next_room_snap_instant = true
+
+
 func _compute_clamped_position(bounds: Rect2) -> Vector2:
+	if _static_framing:
+		return bounds.get_center()
+
 	var viewport_size: Vector2 = get_viewport_rect().size
 	var safe_zoom: Vector2 = Vector2(maxf(zoom.x, 0.01), maxf(zoom.y, 0.01))
 	var half_view: Vector2 = (viewport_size * 0.5) / safe_zoom
@@ -75,7 +93,9 @@ func _compute_clamped_position(bounds: Rect2) -> Vector2:
 
 
 func _on_room_changed(_room_id: StringName, _sector: GameState.SectorId, room_bounds: Rect2) -> void:
-	snap_to_bounds(room_bounds, not _has_initialized)
+	var instant: bool = (not _has_initialized) or _next_room_snap_instant
+	_next_room_snap_instant = false
+	snap_to_bounds(room_bounds, instant)
 
 
 func _on_transition_complete() -> void:

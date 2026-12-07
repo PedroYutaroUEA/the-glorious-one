@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/pulse_sensor.gd" id="1_sensor_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/interactables/pulse_sensor_frames.tres" id="2_sensor_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sensor"]
+size = Vector2(16, 16)
+
+[node name="PulseSensor" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_sensor_script")
+interaction_enabled = false
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_sensor_frames")
+animation = &"off"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_sensor")

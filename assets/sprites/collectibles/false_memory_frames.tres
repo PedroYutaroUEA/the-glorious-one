@@ -1,0 +1,27 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://btgcwm7pnnpw0"]
+
+[ext_resource type="Texture2D" uid="uid://c766yfseomjtk" path="res://assets/sprites/collectibles/false_memory.png" id="1_uqxk6"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kbqbq"]
+atlas = ExtResource("1_uqxk6")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ypt6l"]
+atlas = ExtResource("1_uqxk6")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_kbqbq")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ypt6l")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 3.0
+}]

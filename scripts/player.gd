@@ -30,6 +30,8 @@ signal water_state_changed(in_water: bool)
 @export_group("Water & Integrity")
 @export var max_health: float = 100.0
 @export var water_damage_per_sec: float = 22.0
+@export var rain_damage_per_sec: float = 10.0
+@export var hurt_invuln_duration: float = 0.6
 @export var water_speed_multiplier: float = 0.55
 @export var water_acceleration_multiplier: float = 0.6
 @export var water_jump_multiplier: float = 0.78
@@ -43,12 +45,15 @@ signal water_state_changed(in_water: bool)
 @export var pulse_cooldown: float = 0.45
 
 @onready var _visual_pivot: Node2D = $VisualPivot
+@onready var _sprite: AnimatedSprite2D = $VisualPivot/AnimatedSprite2D
+@onready var _sparks_vfx: AnimatedSprite2D = $VisualPivot/ShockSparksVFX
+@onready var _roof_check_ray: RayCast2D = $RoofCheckRay
 @onready var _pulse_area: Area2D = $CorrectPulseArea
 @onready var _pulse_shape: CollisionShape2D = $CorrectPulseArea/CollisionShape2D
-@onready var _pulse_visual: Polygon2D = $CorrectPulseArea/PulseVisual
-@onready var _pulse_outline: Line2D = $CorrectPulseArea/PulseOutline
+@onready var _pulse_vfx: AnimatedSprite2D = $CorrectPulseArea/PulseVFX
 @onready var _hazard_detector: Area2D = $HazardDetector
 @onready var _interact_detector: Area2D = $InteractDetector
+@onready var _interact_prompt: InteractPrompt = $InteractPrompt
 
 var health: float = 100.0
 var stamina: float = 100.0
@@ -63,18 +68,23 @@ var _stamina_regen_timer: float = 0.0
 var _stamina_exhausted: bool = false
 
 var _pulse_active_timer: float = 0.0
+var _pulse_anim_timer: float = 0.0
 var _pulse_cooldown_timer: float = 0.0
 var _pulse_hit_targets: Array[Node] = []
-var _pulse_tween: Tween = null
+var _is_sprinting_active: bool = false
 
 var _active_hazard_shapes: Dictionary = {}
 var _active_hazard_areas: Array[Area2D] = []
 var _was_in_water: bool = false
 var _dry_timer: float = 0.0
 var _damage_flash_clock: float = 0.0
+var _hurt_shock_timer: float = 0.0
+var _invuln_timer: float = 0.0
 var _last_damage_cause: StringName = &"water"
 
 var _focused_interactable: Node2D = null
+var _focused_prompt_text: String = ""
+var _interact_anim_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -83,8 +93,9 @@ func _ready() -> void:
 	_configure_pulse_geometry()
 
 	_pulse_area.monitoring = false
-	_pulse_visual.visible = false
-	_pulse_outline.visible = false
+	_pulse_vfx.visible = false
+	_pulse_vfx.animation_finished.connect(_on_pulse_vfx_finished)
+	_sparks_vfx.visible = false
 	_pulse_area.body_entered.connect(_on_pulse_target_entered)
 	_pulse_area.area_entered.connect(_on_pulse_target_entered)
 
@@ -99,6 +110,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if _is_dead or _transition_frozen:
+		_clear_interaction_focus()
 		return
 
 	_update_timers(delta)
@@ -109,14 +121,30 @@ func _physics_process(delta: float) -> void:
 	_handle_pulse(delta)
 	_handle_hazards_and_integrity(delta)
 	_handle_interactions()
+	_update_animation()
+
+
+func get_current_animation_name() -> StringName:
+	return _sprite.animation
 
 
 func is_in_water() -> bool:
 	return not _active_hazard_shapes.is_empty() or not _active_hazard_areas.is_empty()
 
 
+func is_under_roof() -> bool:
+	if _roof_check_ray == null:
+		return false
+	_roof_check_ray.force_raycast_update()
+	return _roof_check_ray.is_colliding()
+
+
+func is_taking_rain_damage() -> bool:
+	return is_exposed_to_rain and not is_under_roof()
+
+
 func is_taking_hazard_damage() -> bool:
-	return is_in_water() or is_exposed_to_rain
+	return is_in_water() or is_taking_rain_damage()
 
 
 func get_pulse_cooldown_remaining() -> float:
@@ -125,6 +153,8 @@ func get_pulse_cooldown_remaining() -> float:
 
 func set_transition_frozen(frozen: bool) -> void:
 	_transition_frozen = frozen
+	if frozen:
+		_clear_interaction_focus()
 
 
 func respawn_at(spawn_global_pos: Vector2) -> void:
@@ -137,7 +167,17 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	_stamina_exhausted = false
 	_dry_timer = 0.0
 	_damage_flash_clock = 0.0
+	_hurt_shock_timer = 0.0
+	_invuln_timer = 0.0
+	_pulse_anim_timer = 0.0
+	_interact_anim_timer = 0.0
+	_clear_interaction_focus()
+	_is_sprinting_active = false
 	_visual_pivot.modulate = Color.WHITE
+	_sparks_vfx.visible = false
+	_sparks_vfx.stop()
+	_sprite.flip_h = (facing_direction < 0)
+	_sprite.play(&"idle_side")
 	_active_hazard_shapes.clear()
 	_active_hazard_areas.clear()
 	_sync_water_state()
@@ -146,10 +186,12 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 
 
 func apply_instant_damage(amount: float, cause: StringName = &"mob") -> void:
-	if _is_dead or amount <= 0.0:
+	if _is_dead or amount <= 0.0 or _invuln_timer > 0.0:
 		return
 	_last_damage_cause = cause
 	_dry_timer = 0.0
+	_invuln_timer = hurt_invuln_duration
+	_hurt_shock_timer = 0.35
 	_set_health(health - amount)
 	if health <= 0.0:
 		_trigger_death(cause)
@@ -169,15 +211,27 @@ func _update_timers(delta: float) -> void:
 	if _pulse_cooldown_timer > 0.0:
 		_pulse_cooldown_timer = maxf(_pulse_cooldown_timer - delta, 0.0)
 
+	if _pulse_anim_timer > 0.0:
+		_pulse_anim_timer = maxf(_pulse_anim_timer - delta, 0.0)
+
+	if _interact_anim_timer > 0.0:
+		_interact_anim_timer = maxf(_interact_anim_timer - delta, 0.0)
+
+	if _hurt_shock_timer > 0.0:
+		_hurt_shock_timer = maxf(_hurt_shock_timer - delta, 0.0)
+
+	if _invuln_timer > 0.0:
+		_invuln_timer = maxf(_invuln_timer - delta, 0.0)
+
 
 func _handle_movement(delta: float) -> void:
 	var input_axis: float = Input.get_axis(&"move_left", &"move_right")
 	if input_axis > 0.0:
 		facing_direction = 1
-		_visual_pivot.scale.x = 1.0
+		_sprite.flip_h = false
 	elif input_axis < 0.0:
 		facing_direction = -1
-		_visual_pivot.scale.x = -1.0
+		_sprite.flip_h = true
 
 	var wants_sprint: bool = Input.is_action_pressed(&"sprint") and not is_zero_approx(input_axis)
 	var is_sprinting: bool = false
@@ -194,6 +248,7 @@ func _handle_movement(delta: float) -> void:
 			_set_stamina(stamina + stamina_regen_rate * delta)
 			if _stamina_exhausted and stamina >= min_stamina_to_sprint:
 				_stamina_exhausted = false
+	_is_sprinting_active = is_sprinting
 
 	var in_water: bool = is_in_water()
 	var base_speed: float = sprint_speed if is_sprinting else walk_speed
@@ -245,9 +300,11 @@ func _handle_pulse(delta: float) -> void:
 func _trigger_correction_pulse() -> void:
 	_pulse_cooldown_timer = pulse_cooldown
 	_pulse_active_timer = pulse_duration
+	_pulse_anim_timer = 0.36
 	_pulse_hit_targets.clear()
 	_pulse_area.monitoring = true
 	_play_pulse_visual()
+	_play_anim(&"pulse_cast")
 	pulse_emitted.emit(_pulse_area.global_position, pulse_radius)
 	_scan_pulse_overlaps()
 
@@ -286,28 +343,13 @@ func _apply_pulse_to_target(target: Node) -> void:
 
 
 func _play_pulse_visual() -> void:
-	if _pulse_tween != null and _pulse_tween.is_valid():
-		_pulse_tween.kill()
-
-	_pulse_visual.visible = true
-	_pulse_outline.visible = true
-	_pulse_visual.scale = Vector2(0.2, 0.2)
-	_pulse_outline.scale = Vector2(0.2, 0.2)
-	_pulse_visual.modulate = Color(0.45, 0.95, 1.0, 0.45)
-	_pulse_outline.modulate = Color(0.8, 1.0, 1.0, 0.95)
-
-	_pulse_tween = create_tween()
-	_pulse_tween.set_parallel(true)
-	_pulse_tween.tween_property(_pulse_visual, "scale", Vector2.ONE, pulse_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_pulse_tween.tween_property(_pulse_outline, "scale", Vector2.ONE, pulse_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_pulse_tween.tween_property(_pulse_visual, "modulate:a", 0.0, pulse_duration)
-	_pulse_tween.tween_property(_pulse_outline, "modulate:a", 0.0, pulse_duration)
-	_pulse_tween.chain().tween_callback(_hide_pulse_visual)
+	_pulse_vfx.visible = true
+	_pulse_vfx.frame = 0
+	_pulse_vfx.play(&"pulse")
 
 
-func _hide_pulse_visual() -> void:
-	_pulse_visual.visible = false
-	_pulse_outline.visible = false
+func _on_pulse_vfx_finished() -> void:
+	_pulse_vfx.visible = false
 
 
 func _configure_pulse_geometry() -> void:
@@ -315,75 +357,130 @@ func _configure_pulse_geometry() -> void:
 	if circle != null:
 		circle.radius = pulse_radius
 
-	var points: PackedVector2Array = PackedVector2Array()
-	var segments: int = 16
-	for idx: int in range(segments):
-		var angle: float = (TAU * float(idx)) / float(segments)
-		points.append(Vector2(cos(angle), sin(angle)) * pulse_radius)
-	_pulse_visual.polygon = points
-
-	var outline_points: PackedVector2Array = points.duplicate()
-	outline_points.append(points[0])
-	_pulse_outline.points = outline_points
-
 
 func _handle_hazards_and_integrity(delta: float) -> void:
-	if is_taking_hazard_damage():
-		_dry_timer = 0.0
-		_last_damage_cause = &"water" if is_in_water() else &"rain"
-		_set_health(health - water_damage_per_sec * delta)
+	var taking_env_damage: bool = is_taking_hazard_damage()
+	var is_shocking: bool = taking_env_damage or _hurt_shock_timer > 0.0
 
-		_damage_flash_clock += delta * 18.0
-		var flash_toggle: bool = sin(_damage_flash_clock) > 0.0
-		_visual_pivot.modulate = Color(0.45, 0.95, 1.0, 1.0) if flash_toggle else Color(1.0, 0.35, 0.35, 1.0)
+	if taking_env_damage:
+		_dry_timer = 0.0
+		var in_water_now: bool = is_in_water()
+		_last_damage_cause = &"water" if in_water_now else &"rain"
+		var dmg_rate: float = water_damage_per_sec if in_water_now else rain_damage_per_sec
+		_set_health(health - dmg_rate * delta)
 
 		if health <= 0.0:
 			_trigger_death(_last_damage_cause)
+			return
+	elif _hurt_shock_timer <= 0.0 and health < max_health:
+		_dry_timer += delta
+		if _dry_timer >= dry_regen_delay_sec:
+			_set_health(health + health_regen_rate * delta)
+
+	if is_shocking:
+		_damage_flash_clock += delta * 18.0
+		var flash_toggle: bool = sin(_damage_flash_clock) > 0.0
+		_visual_pivot.modulate = Color(0.55, 0.96, 1.0, 1.0) if flash_toggle else Color(1.0, 0.55, 0.45, 1.0)
+		if not _sparks_vfx.visible:
+			_sparks_vfx.visible = true
+			_sparks_vfx.play(&"sparks")
 	else:
 		_damage_flash_clock = 0.0
 		if _visual_pivot.modulate != Color.WHITE:
 			_visual_pivot.modulate = Color.WHITE
-
-		if health < max_health:
-			_dry_timer += delta
-			if _dry_timer >= dry_regen_delay_sec:
-				_set_health(health + health_regen_rate * delta)
+		if _sparks_vfx.visible:
+			_sparks_vfx.visible = false
+			_sparks_vfx.stop()
 
 
 func _handle_interactions() -> void:
 	var best_target: Node2D = _find_closest_interactable()
 	if best_target != _focused_interactable:
+		if _focused_interactable != null and is_instance_valid(_focused_interactable):
+			if _focused_interactable.has_method(&"set_focused"):
+				_focused_interactable.call(&"set_focused", false)
 		_focused_interactable = best_target
 		if _focused_interactable != null:
-			var prompt_text: String = "[E] Interagir"
-			if _focused_interactable.has_method(&"get_interaction_prompt"):
-				prompt_text = String(_focused_interactable.call(&"get_interaction_prompt"))
-			GameState.notify_interaction_prompt(true, prompt_text)
+			if _focused_interactable.has_method(&"set_focused"):
+				_focused_interactable.call(&"set_focused", true)
+			_focused_prompt_text = _read_prompt_text(_focused_interactable)
+			if _interact_prompt != null:
+				_interact_prompt.attach_to(_focused_interactable)
+			GameState.notify_interaction_prompt(true, _focused_prompt_text)
 		else:
+			_focused_prompt_text = ""
+			if _interact_prompt != null:
+				_interact_prompt.detach()
 			GameState.notify_interaction_prompt(false, "")
+	elif _focused_interactable != null:
+		var updated_prompt: String = _read_prompt_text(_focused_interactable)
+		if updated_prompt != _focused_prompt_text:
+			_focused_prompt_text = updated_prompt
+			GameState.notify_interaction_prompt(true, _focused_prompt_text)
 
 	if _focused_interactable != null and Input.is_action_just_pressed(&"interact"):
-		if _focused_interactable.has_method(&"interact"):
-			_focused_interactable.call(&"interact", self)
+		var target_to_use: Node2D = _focused_interactable
+		if target_to_use.has_method(&"interact"):
+			target_to_use.call(&"interact", self)
+			if is_on_floor() and absf(velocity.x) < 12.0:
+				_interact_anim_timer = 0.22
+		# Re-evaluate immediately in case target became ineligible (e.g. collected).
+		if not is_instance_valid(_focused_interactable) or not _is_interactable_eligible(_focused_interactable):
+			_clear_interaction_focus()
+
+
+func _clear_interaction_focus() -> void:
+	if _focused_interactable != null and is_instance_valid(_focused_interactable):
+		if _focused_interactable.has_method(&"set_focused"):
+			_focused_interactable.call(&"set_focused", false)
+	if _focused_interactable != null or not _focused_prompt_text.is_empty():
+		_focused_interactable = null
+		_focused_prompt_text = ""
+		if _interact_prompt != null:
+			_interact_prompt.detach()
+		GameState.notify_interaction_prompt(false, "")
+
+
+func _read_prompt_text(target: Node2D) -> String:
+	if target != null and target.has_method(&"get_interaction_prompt"):
+		return String(target.call(&"get_interaction_prompt"))
+	return "[E] Interagir"
+
+
+func _is_interactable_eligible(node: Node2D) -> bool:
+	if node == null or not is_instance_valid(node) or not node.is_in_group(&"interactable"):
+		return false
+	if node.has_method(&"can_interact"):
+		return bool(node.call(&"can_interact"))
+	return true
 
 
 func _find_closest_interactable() -> Node2D:
 	var closest: Node2D = null
 	var closest_dist_sq: float = INF
+	var origin: Vector2 = _interact_detector.global_position
 
 	for area: Area2D in _interact_detector.get_overlapping_areas():
-		if not area.is_in_group(&"interactable"):
+		if not _is_interactable_eligible(area):
 			continue
-		var dist_sq: float = global_position.distance_squared_to(area.global_position)
-		if dist_sq < closest_dist_sq:
+		var dist_sq: float = origin.distance_squared_to(area.global_position)
+		if dist_sq < closest_dist_sq or (
+			is_equal_approx(dist_sq, closest_dist_sq)
+			and closest != null
+			and area.get_instance_id() < closest.get_instance_id()
+		):
 			closest_dist_sq = dist_sq
 			closest = area
 
 	for body: Node2D in _interact_detector.get_overlapping_bodies():
-		if not body.is_in_group(&"interactable"):
+		if not _is_interactable_eligible(body):
 			continue
-		var dist_sq: float = global_position.distance_squared_to(body.global_position)
-		if dist_sq < closest_dist_sq:
+		var dist_sq: float = origin.distance_squared_to(body.global_position)
+		if dist_sq < closest_dist_sq or (
+			is_equal_approx(dist_sq, closest_dist_sq)
+			and closest != null
+			and body.get_instance_id() < closest.get_instance_id()
+		):
 			closest_dist_sq = dist_sq
 			closest = body
 
@@ -413,6 +510,8 @@ func _on_hazard_body_shape_exited(
 
 
 func _on_hazard_area_entered(area: Area2D) -> void:
+	if not area.is_in_group(&"water_hazard"):
+		return
 	if not _active_hazard_areas.has(area):
 		_active_hazard_areas.append(area)
 	_sync_water_state()
@@ -451,5 +550,34 @@ func _trigger_death(cause: StringName) -> void:
 		return
 	_is_dead = true
 	velocity = Vector2.ZERO
-	_visual_pivot.modulate = Color(1.0, 0.25, 0.25, 1.0)
+	_visual_pivot.modulate = Color(1.0, 0.65, 0.65, 1.0)
+	_play_anim(&"shutdown")
 	GameState.report_player_death(cause)
+
+
+func _update_animation() -> void:
+	if _is_dead:
+		_play_anim(&"shutdown")
+		return
+	if _pulse_anim_timer > 0.0:
+		_play_anim(&"pulse_cast")
+		return
+	if _hurt_shock_timer > 0.0 or is_taking_hazard_damage():
+		_play_anim(&"hurt_shock")
+		return
+	if _interact_anim_timer > 0.0 and is_on_floor() and absf(velocity.x) < 12.0:
+		_play_anim(&"interact_back")
+		return
+	if not is_on_floor():
+		_play_anim(&"jump" if velocity.y < 0.0 else &"fall")
+		return
+	var move_input: float = Input.get_axis(&"move_left", &"move_right")
+	if absf(velocity.x) > 8.0 or not is_zero_approx(move_input):
+		_play_anim(&"run_side" if _is_sprinting_active else &"walk_side")
+	else:
+		_play_anim(&"idle_side")
+
+
+func _play_anim(anim_name: StringName) -> void:
+	if _sprite.animation != anim_name:
+		_sprite.play(anim_name)

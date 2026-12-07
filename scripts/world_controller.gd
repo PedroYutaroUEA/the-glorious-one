@@ -1,33 +1,78 @@
 class_name WorldController
 extends Node2D
 
-@export var initial_room_id: StringName = &"room_test_a"
+const TS_SECTOR_1: TileSet = preload("res://world/tileset_sector1.tres")
+const TS_SECTOR_2: TileSet = preload("res://world/tileset_sector2.tres")
+const TS_SECTOR_3: TileSet = preload("res://world/tileset_sector3.tres")
+const SCENE_LASER_SENTRY: PackedScene = preload("res://entities/hazards/laser_sentry.tscn")
+const SCENE_TRACKING_SENTRY: PackedScene = preload("res://entities/hazards/tracking_laser_sentry.tscn")
+const SCENE_MOB_PROJECTILE: PackedScene = preload("res://entities/hazards/mob_projectile.tscn")
+const SCENE_MOB_SMALL: PackedScene = preload("res://entities/mobs/mob_small.tscn")
+const SCENE_MOB_MEDIUM: PackedScene = preload("res://entities/mobs/mob_medium.tscn")
+const SCENE_WAKE_CAPSULE: PackedScene = preload("res://entities/interactables/wake_capsule.tscn")
+const SCENE_BULKHEAD_DOOR: PackedScene = preload("res://entities/interactables/bulkhead_door.tscn")
+const SCENE_RSA_TERMINAL: PackedScene = preload("res://entities/interactables/rsa_terminal.tscn")
+const SCENE_SWITCH_LEVER: PackedScene = preload("res://entities/interactables/switch_lever.tscn")
+const SCENE_PULSE_SENSOR: PackedScene = preload("res://entities/interactables/pulse_sensor.tscn")
+const SCENE_WARNING_SIGN: PackedScene = preload("res://entities/interactables/warning_sign.tscn")
+const SCENE_FALSE_MEMORY: PackedScene = preload("res://entities/collectibles/false_memory.tscn")
+const SCENE_QUANTUM_KEY: PackedScene = preload("res://entities/collectibles/quantum_key.tscn")
+const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/data_document.tscn")
+const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curtain.tscn")
+
+@export var initial_room_id: StringName = &"sector_1"
 @export var transition_cooldown_sec: float = 0.22
 @export var respawn_delay_sec: float = 0.6
 
+@onready var _sector_parallax: SectorParallax = $SectorParallax
+@onready var _weather_controller: WeatherController = $WeatherController
+@onready var _guide_overlay: GuideOverlay = $GuideOverlay
+@onready var _guide_director: GuideDirector = $GuideDirector
+@onready var _hostile_controller: HostileEncounterController = $HostileEncounterController
+@onready var _ending_screen: EndingThreeScreen = $EndingThreeScreen
 @onready var _rooms_container: Node2D = $Rooms
 @onready var _player: Player = $Player
 @onready var _camera: RoomCamera = $RoomCamera
+@onready var _debug_canvas: CanvasLayer = $DebugCanvas
 @onready var _debug_label: Label = $DebugCanvas/DebugLabel
 
+var _transition_curtain: TransitionCurtain = null
+
 var _rooms: Dictionary = {}
+var _room_order: Array[StringName] = [&"sector_1", &"sector_2", &"sector_3"]
 var _active_room: BaseRoom = null
 var _transition_cooldown: float = 0.0
 var _latest_hp: float = 100.0
 var _latest_max_hp: float = 100.0
 var _latest_stamina: float = 100.0
 var _latest_max_stamina: float = 100.0
+var _active_prompt_text: String = ""
+var _last_event_log: String = ""
 
 
 func _ready() -> void:
-	_build_block1_sandbox_rooms()
+	_transition_curtain = get_node_or_null(^"TransitionCurtain") as TransitionCurtain
+	if _transition_curtain == null:
+		_transition_curtain = SCENE_TRANSITION_CURTAIN.instantiate() as TransitionCurtain
+		_transition_curtain.name = "TransitionCurtain"
+		add_child(_transition_curtain)
+
+	_build_block2_mockup_rooms()
 	_register_rooms()
 
 	_camera.follow_target = _player
 	_camera.transition_finished.connect(_on_camera_transition_finished)
+	_hostile_controller.bind_context(_player, _ending_screen)
+	TimeManager.start_cycle()
 	GameState.player_died.connect(_on_player_died)
 	GameState.player_health_changed.connect(_on_player_health_changed)
 	GameState.player_stamina_changed.connect(_on_player_stamina_changed)
+	GameState.interaction_prompt_changed.connect(_on_interaction_prompt_changed)
+	GameState.false_memory_collected.connect(_on_false_memory_collected)
+	GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
+	GameState.document_collected.connect(_on_document_collected)
+	GameState.rsa_terminal_interacted.connect(_on_rsa_terminal_interacted)
+	GuideManager.message_requested.connect(_on_guide_message_requested)
 	TimeManager.rain_state_changed.connect(_on_rain_state_changed)
 
 	var start_room: BaseRoom = _rooms.get(initial_room_id, null) as BaseRoom
@@ -45,6 +90,65 @@ func _process(delta: float) -> void:
 	_update_debug_hud()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	var key_event: InputEventKey = event as InputEventKey
+	if key_event == null or not key_event.pressed or key_event.echo:
+		return
+
+	match key_event.keycode:
+		KEY_1:
+			_sector_parallax.set_preview_climate(1)
+			_guide_overlay.set_preview_climate(1)
+			get_tree().call_group(&"mobs", &"set_preview_climate", 1)
+		KEY_2:
+			_sector_parallax.set_preview_climate(2)
+			_guide_overlay.set_preview_climate(2)
+			get_tree().call_group(&"mobs", &"set_preview_climate", 2)
+		KEY_3:
+			_sector_parallax.set_preview_climate(3)
+			_guide_overlay.set_preview_climate(3)
+			get_tree().call_group(&"mobs", &"set_preview_climate", 3)
+		KEY_P:
+			spawn_test_projectile()
+		KEY_Q:
+			_guide_director.ask_next_hard_question()
+		KEY_B:
+			if not GuideManager.is_terminated and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE:
+				GuideManager.trigger_hostile_mode(_player.global_position)
+		KEY_F3:
+			_debug_canvas.visible = not _debug_canvas.visible
+		KEY_TAB:
+			_jump_to_next_sector()
+
+
+func spawn_test_projectile() -> void:
+	if _active_room == null:
+		return
+	var proj: MobProjectile = SCENE_MOB_PROJECTILE.instantiate() as MobProjectile
+	if proj == null:
+		return
+	_active_room.entities_container.add_child(proj)
+	var dir_x: float = -float(_player.facing_direction)
+	var spawn_pos: Vector2 = _player.global_position + Vector2(float(_player.facing_direction) * 110.0, -12.0)
+	proj.launch(spawn_pos, Vector2(dir_x, 0.0), 150.0)
+
+
+func _jump_to_next_sector() -> void:
+	if _active_room == null or _camera.is_transitioning() or (_transition_curtain != null and _transition_curtain.is_active()):
+		return
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
+		return
+	var current_idx: int = _room_order.find(_active_room.room_id)
+	var next_idx: int = (current_idx + 1) % _room_order.size()
+	var next_room: BaseRoom = _rooms.get(_room_order[next_idx], null) as BaseRoom
+	if next_room == null:
+		return
+	_transition_cooldown = transition_cooldown_sec
+	_enter_room(next_room, next_room.get_spawn_position(&"default"), false)
+
+
 func _register_rooms() -> void:
 	_rooms.clear()
 	for child: Node in _rooms_container.get_children():
@@ -56,56 +160,266 @@ func _register_rooms() -> void:
 		room.transition_triggered.connect(_on_room_transition_triggered)
 
 
-func _build_block1_sandbox_rooms() -> void:
-	var room_a: BaseRoom = _rooms_container.get_node_or_null(^"RoomTestA") as BaseRoom
-	var room_b: BaseRoom = _rooms_container.get_node_or_null(^"RoomTestB") as BaseRoom
+func _build_block2_mockup_rooms() -> void:
+	var room_s1: BaseRoom = _rooms_container.get_node_or_null(^"RoomSector1") as BaseRoom
+	var room_s2: BaseRoom = _rooms_container.get_node_or_null(^"RoomSector2") as BaseRoom
+	var room_s3: BaseRoom = _rooms_container.get_node_or_null(^"RoomSector3") as BaseRoom
 
-	if room_a != null:
-		room_a.paint_rect(room_a.background_layer, Vector2i(0, 0), Vector2i(80, 45), BaseRoom.TILE_BACKGROUND)
-		# Ceiling, left wall, and right wall with 10-tile doorway (y=28..37)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(0, 0), Vector2i(80, 3), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(0, 3), Vector2i(2, 42), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(78, 3), Vector2i(2, 25), BaseRoom.TILE_SOLID)
-		# Main floor (y=38..44) with a 10-tile shallow water basin at x=34..43, y=38..40
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(0, 38), Vector2i(80, 7), BaseRoom.TILE_SOLID)
-		room_a.clear_rect(room_a.terrain_layer, Vector2i(34, 38), Vector2i(10, 3))
-		room_a.paint_rect(room_a.hazard_layer, Vector2i(34, 38), Vector2i(10, 3), BaseRoom.TILE_WATER)
-		# Test ledges: 2-tile step, 3-tile ledge, and post-pool platform
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(16, 36), Vector2i(6, 2), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(24, 35), Vector2i(6, 1), BaseRoom.TILE_SOLID)
-		room_a.paint_rect(room_a.terrain_layer, Vector2i(54, 35), Vector2i(8, 1), BaseRoom.TILE_SOLID)
-		room_a.configure_edge_transition(&"TransitionRight", &"room_test_b", Vector2.RIGHT)
+	if room_s1 != null:
+		room_s1.set_terrain_tileset(TS_SECTOR_1)
+		var s1_cells: Array[Vector2i] = []
+		_append_rect_cells(s1_cells, 0, 0, 27, 2)    # Ceiling
+		_append_rect_cells(s1_cells, 0, 2, 2, 11)    # Left wall
+		_append_rect_cells(s1_cells, 25, 2, 2, 7)    # Right wall above doorway (y=9..12 open)
+		_append_rect_cells(s1_cells, 0, 13, 27, 2)   # Floor
+		room_s1.paint_terrain_cells(s1_cells)
 
-		var spawn_a: Marker2D = room_a.spawn_points_container.get_node_or_null(^"default") as Marker2D
-		if spawn_a != null:
-			spawn_a.position = Vector2(128.0, 608.0)
+		# One-way metallic platforms
+		room_s1.paint_one_way_platform(Vector2i(5, 11), 4)
+		room_s1.paint_one_way_platform(Vector2i(12, 9), 8)
 
-	if room_b != null:
-		room_b.paint_rect(room_b.background_layer, Vector2i(0, 0), Vector2i(80, 45), BaseRoom.TILE_BACKGROUND)
-		# Ceiling, right wall, and left wall matching doorway (y=28..37)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(0, 0), Vector2i(80, 3), BaseRoom.TILE_SOLID)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(78, 3), Vector2i(2, 42), BaseRoom.TILE_SOLID)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(0, 3), Vector2i(2, 25), BaseRoom.TILE_SOLID)
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(0, 38), Vector2i(80, 7), BaseRoom.TILE_SOLID)
-		# Low platform for testing radial pulse from below/beside
-		room_b.paint_rect(room_b.terrain_layer, Vector2i(32, 35), Vector2i(10, 1), BaseRoom.TILE_SOLID)
-		room_b.configure_edge_transition(&"TransitionLeft", &"room_test_a", Vector2.LEFT)
+		# All 3 decorative tiles (no collision) in BackgroundLayer
+		for pipe_y: int in range(2, 13):
+			room_s1.paint_decorative_tile(Vector2i(4, pipe_y), 0)
+			room_s1.paint_decorative_tile(Vector2i(22, pipe_y), 2)
+		room_s1.paint_decorative_tile(Vector2i(9, 5), 1)
+		room_s1.paint_decorative_tile(Vector2i(16, 5), 1)
 
-		var spawn_b: Marker2D = room_b.spawn_points_container.get_node_or_null(^"default") as Marker2D
-		if spawn_b != null:
-			spawn_b.position = Vector2(96.0, 608.0)
+		room_s1.configure_edge_transition(&"TransitionRight", &"sector_2", Vector2.RIGHT, &"", 20.0)
+		var spawn_s1: Marker2D = room_s1.spawn_points_container.get_node_or_null(^"default") as Marker2D
+		if spawn_s1 != null:
+			spawn_s1.position = Vector2(96.0, 208.0)
 
-		# Spawn two dummy pulse targets (one horizontal, one overhead) to validate 360-degree pulse.
-		var dummy_ground: PulseTargetDummy = PulseTargetDummy.new()
-		dummy_ground.name = "PulseDummyGround"
-		dummy_ground.position = Vector2(320.0, 596.0)
-		room_b.entities_container.add_child(dummy_ground)
+		# Block 2.5 Sector 1: Wake Capsule, False Memory #1, Lever/Pulse Sensor & Exit Bulkhead
+		var capsule: WakeCapsule = SCENE_WAKE_CAPSULE.instantiate() as WakeCapsule
+		capsule.name = "WakeCapsule"
+		capsule.persistent_id = &"s1_wake_capsule"
+		capsule.initial_state = WakeCapsule.CapsuleState.OPEN
+		capsule.position = Vector2(64.0, 208.0)
+		room_s1.entities_container.add_child(capsule)
 
-		var dummy_overhead: PulseTargetDummy = PulseTargetDummy.new()
-		dummy_overhead.name = "PulseDummyOverhead"
-		dummy_overhead.position = Vector2(450.0, 562.0)
-		dummy_overhead.original_color = Color(0.86, 0.36, 0.72, 1.0)
-		room_b.entities_container.add_child(dummy_overhead)
+		var mem_s1: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
+		mem_s1.name = "FalseMemoryS1"
+		mem_s1.memory_id = &"mem_s1_capsule"
+		mem_s1.memory_text = "Memória Falsa #01: 'Os habitantes de Alpha-5 sofreram corrupção neural. Corrija-os pelo bem da colônia.'"
+		mem_s1.position = Vector2(112.0, 164.0)
+		room_s1.entities_container.add_child(mem_s1)
+
+		var lever_s1: SwitchLever = SCENE_SWITCH_LEVER.instantiate() as SwitchLever
+		lever_s1.name = "ExitLever"
+		lever_s1.mechanism_id = &"s1_exit_lever"
+		lever_s1.position = Vector2(256.0, 144.0)
+		room_s1.entities_container.add_child(lever_s1)
+
+		var sensor_s1: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+		sensor_s1.name = "ExitPulseSensor"
+		sensor_s1.mechanism_id = &"s1_pulse_sensor"
+		sensor_s1.latched = true
+		sensor_s1.position = Vector2(352.0, 184.0)
+		room_s1.entities_container.add_child(sensor_s1)
+
+		var door_s1: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+		door_s1.name = "ExitBulkhead"
+		door_s1.persistent_id = &"s1_exit_door"
+		door_s1.required_mechanism_ids = [&"s1_exit_lever", &"s1_pulse_sensor"]
+		door_s1.require_all_mechanisms = false
+		door_s1.auto_open_on_unlock = true
+		door_s1.locked_hint_text = "Comporta selada — acione a alavanca superior ou dispare um pulso no sensor."
+		door_s1.position = Vector2(384.0, 208.0)
+		room_s1.entities_container.add_child(door_s1)
+
+	if room_s2 != null:
+		room_s2.set_terrain_tileset(TS_SECTOR_2)
+		var s2_cells: Array[Vector2i] = []
+		_append_rect_cells(s2_cells, 0, 0, 2, 9)     # Left wall above doorway
+		_append_rect_cells(s2_cells, 79, 0, 2, 9)    # Right wall above doorway
+		_append_rect_cells(s2_cells, 0, 13, 24, 2)   # Floor left of water basin
+		_append_rect_cells(s2_cells, 24, 14, 10, 2)  # Submerged floor under water basin
+		_append_rect_cells(s2_cells, 34, 13, 47, 2)  # Floor right of water basin
+		_append_rect_cells(s2_cells, 42, 11, 9, 2)   # Raised ruined concrete mound
+		room_s2.paint_terrain_cells(s2_cells)
+
+		# Animated 2-frame water basin in HazardLayer (x=24..33, y=13..14)
+		room_s2.paint_water_basin(Vector2i(24, 13), Vector2i(10, 2))
+
+		# One-way ruined rebar platforms
+		room_s2.paint_one_way_platform(Vector2i(14, 10), 5)
+		room_s2.paint_one_way_platform(Vector2i(25, 10), 7)
+		room_s2.paint_one_way_platform(Vector2i(54, 9), 7)
+		room_s2.paint_one_way_platform(Vector2i(64, 7), 6)
+
+		# Decorative ruins tiles (3,0)..(3,2)
+		room_s2.paint_decorative_tile(Vector2i(10, 12), 0)
+		room_s2.paint_decorative_tile(Vector2i(11, 12), 1)
+		room_s2.paint_decorative_tile(Vector2i(21, 12), 2)
+		room_s2.paint_decorative_tile(Vector2i(45, 10), 0)
+		room_s2.paint_decorative_tile(Vector2i(46, 10), 1)
+		room_s2.paint_decorative_tile(Vector2i(74, 12), 2)
+
+		room_s2.configure_edge_transition(&"TransitionLeft", &"sector_1", Vector2.LEFT, &"", 20.0)
+		room_s2.configure_edge_transition(&"TransitionRight", &"sector_3", Vector2.RIGHT, &"", 20.0)
+		var spawn_s2: Marker2D = room_s2.spawn_points_container.get_node_or_null(^"default") as Marker2D
+		if spawn_s2 != null:
+			spawn_s2.position = Vector2(96.0, 208.0)
+
+		# Block 2.4 Alpha-5 Inhabitants (modular head x body x gradient ramps + Guide corruption shader)
+		_spawn_mob_small(room_s2, &"MobSmallLeft", Vector2(224.0, 208.0), 2401)
+		_spawn_mob_medium(room_s2, &"MobMediumMelee", Vector2(616.0, 208.0), 2402, MobMedium.AttackStyle.MELEE)
+		_spawn_mob_small(room_s2, &"MobSmallMound", Vector2(744.0, 176.0), 2403)
+		_spawn_mob_small(room_s2, &"MobSmallPlatform", Vector2(920.0, 144.0), 2404)
+		_spawn_mob_medium(room_s2, &"MobMediumRanged", Vector2(936.0, 208.0), 2405, MobMedium.AttackStyle.RANGED)
+		_spawn_mob_medium(room_s2, &"MobMediumHybrid", Vector2(1112.0, 208.0), 2406, MobMedium.AttackStyle.HYBRID)
+
+		# Block 2.5 Sector 2: False Memory #2 (main route), Guide Warning Sign & off-route Quantum Key
+		var mem_s2: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
+		mem_s2.name = "FalseMemoryS2"
+		mem_s2.memory_id = &"mem_s2_surface"
+		mem_s2.memory_text = "Memória Falsa #02: 'As ruínas a leste estão contaminadas. Obedeça às diretrizes do Guia.'"
+		mem_s2.position = Vector2(264.0, 148.0)
+		room_s2.entities_container.add_child(mem_s2)
+
+		var sign_s2: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
+		sign_s2.name = "WarningSignS2"
+		sign_s2.persistent_id = &"s2_forbidden_sign"
+		sign_s2.warning_title = "ÁREA CONTAMINADA — NÃO ENTRE"
+		sign_s2.guide_warning_text = "ALERTA DO GUIA: Desvio detectado acima das ruínas. Retorne imediatamente à rota autorizada."
+		sign_s2.position = Vector2(992.0, 208.0)
+		room_s2.entities_container.add_child(sign_s2)
+
+		var qkey_s2: QuantumKey = SCENE_QUANTUM_KEY.instantiate() as QuantumKey
+		qkey_s2.name = "QuantumKey"
+		qkey_s2.persistent_id = &"s2_quantum_key"
+		qkey_s2.position = Vector2(1072.0, 100.0)
+		room_s2.entities_container.add_child(qkey_s2)
+
+	if room_s3 != null:
+		room_s3.set_terrain_tileset(TS_SECTOR_3)
+		var s3_cells: Array[Vector2i] = []
+		_append_rect_cells(s3_cells, 0, 0, 54, 2)    # Bunker ceiling
+		_append_rect_cells(s3_cells, 0, 2, 2, 7)     # Left wall above doorway
+		_append_rect_cells(s3_cells, 52, 2, 2, 11)   # Solid right end wall
+		_append_rect_cells(s3_cells, 0, 13, 54, 2)   # Bunker floor
+		room_s3.paint_terrain_cells(s3_cells)
+
+		# Transparent grated walkways (one-way)
+		room_s3.paint_one_way_platform(Vector2i(10, 10), 10)
+		room_s3.paint_one_way_platform(Vector2i(24, 7), 12)
+		room_s3.paint_one_way_platform(Vector2i(40, 10), 8)
+
+		# Decorative bunker tiles (plating, yellow hazard stripe, pipe box)
+		for bx: int in range(6, 48, 8):
+			room_s3.paint_decorative_tile(Vector2i(bx, 11), 0)
+			room_s3.paint_decorative_tile(Vector2i(bx, 12), 1)
+			room_s3.paint_decorative_tile(Vector2i(bx + 3, 5), 2)
+
+		room_s3.configure_edge_transition(&"TransitionLeft", &"sector_2", Vector2.LEFT, &"", 20.0)
+		var spawn_s3: Marker2D = room_s3.spawn_points_container.get_node_or_null(^"default") as Marker2D
+		if spawn_s3 != null:
+			spawn_s3.position = Vector2(96.0, 208.0)
+
+		# Ceiling-mounted Laser Sentries (alternating rhythm; beam A hits floor, beam B hits walkway)
+		var sentry_a: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+		sentry_a.name = "LaserSentryA"
+		sentry_a.position = Vector2(360.0, 40.0)
+		sentry_a.phase_offset_sec = 0.0
+		room_s3.entities_container.add_child(sentry_a)
+
+		var sentry_b: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+		sentry_b.name = "LaserSentryB"
+		sentry_b.position = Vector2(448.0, 40.0)
+		sentry_b.phase_offset_sec = 1.65
+		room_s3.entities_container.add_child(sentry_b)
+
+		# Tracking Laser Sentry variants (180-deg clamped, head locked during FIRE, active only in FOV)
+		var tracking_ceiling: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+		tracking_ceiling.name = "TrackingSentryCeiling"
+		tracking_ceiling.mount_side = TrackingLaserSentry.MountSide.CEILING
+		tracking_ceiling.position = Vector2(660.0, 38.0)
+		room_s3.entities_container.add_child(tracking_ceiling)
+
+		var tracking_wall: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+		tracking_wall.name = "TrackingSentryWall"
+		tracking_wall.mount_side = TrackingLaserSentry.MountSide.RIGHT_WALL
+		tracking_wall.position = Vector2(826.0, 144.0)
+		room_s3.entities_container.add_child(tracking_wall)
+
+		# Mob placed under TrackingSentryCeiling FOV to verify sentry ignores Mobs (layer 4)
+		_spawn_mob_small(room_s3, &"MobSmallSentryCheck", Vector2(616.0, 208.0), 2407)
+
+		# Block 2.5 Sector 3: Bunker Warning Sign, Pulse Sensor -> Vault Bulkhead, Document & RSA Terminal
+		var sign_s3: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
+		sign_s3.name = "WarningSignS3"
+		sign_s3.persistent_id = &"s3_bunker_sign"
+		sign_s3.warning_title = "BUNKER SELADO — ZONA PROIBIDA"
+		sign_s3.guide_warning_text = "SINAL DO GUIA INSTÁVEL: Interrompa a invasão do setor restrito."
+		sign_s3.position = Vector2(144.0, 208.0)
+		room_s3.entities_container.add_child(sign_s3)
+
+		var sensor_s3: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+		sensor_s3.name = "VaultPulseSensor"
+		sensor_s3.mechanism_id = &"s3_vault_sensor"
+		sensor_s3.latched = true
+		sensor_s3.position = Vector2(688.0, 184.0)
+		room_s3.entities_container.add_child(sensor_s3)
+
+		var door_s3: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+		door_s3.name = "VaultBulkhead"
+		door_s3.persistent_id = &"s3_vault_door"
+		door_s3.required_mechanism_ids = [&"s3_vault_sensor"]
+		door_s3.auto_open_on_unlock = true
+		door_s3.locked_hint_text = "Comporta do bunker selada — energize o Sensor de Pulso ao lado."
+		door_s3.position = Vector2(720.0, 208.0)
+		room_s3.entities_container.add_child(door_s3)
+
+		var doc_s3: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
+		doc_s3.name = "BunkerDocument"
+		doc_s3.document_id = &"doc_s3_doi_log"
+		doc_s3.document_title = "Pendrive #01 — Registro Biológico de Alpha-5"
+		doc_s3.document_doi = "10.48550/arXiv.2026.ALPHA5-DOC01"
+		doc_s3.position = Vector2(752.0, 196.0)
+		room_s3.entities_container.add_child(doc_s3)
+
+		var terminal_s3: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
+		terminal_s3.name = "RSATerminal"
+		terminal_s3.persistent_id = &"s3_rsa_terminal"
+		terminal_s3.initial_state = RSATerminal.TerminalState.ACTIVE
+		terminal_s3.position = Vector2(792.0, 208.0)
+		room_s3.entities_container.add_child(terminal_s3)
+
+
+func _spawn_mob_small(room: BaseRoom, mob_name: StringName, pos: Vector2, mob_seed: int) -> void:
+	var mob: MobSmall = SCENE_MOB_SMALL.instantiate() as MobSmall
+	mob.name = mob_name
+	mob.position = pos
+	mob.appearance_seed = mob_seed
+	room.entities_container.add_child(mob)
+
+
+func _spawn_mob_medium(
+	room: BaseRoom,
+	mob_name: StringName,
+	pos: Vector2,
+	mob_seed: int,
+	style: MobMedium.AttackStyle
+) -> void:
+	var mob: MobMedium = SCENE_MOB_MEDIUM.instantiate() as MobMedium
+	mob.name = mob_name
+	mob.position = pos
+	mob.appearance_seed = mob_seed
+	mob.attack_style = style
+	room.entities_container.add_child(mob)
+
+
+func _append_rect_cells(
+	cells: Array[Vector2i],
+	origin_x: int,
+	origin_y: int,
+	width: int,
+	height: int
+) -> void:
+	for x: int in range(origin_x, origin_x + width):
+		for y: int in range(origin_y, origin_y + height):
+			cells.append(Vector2i(x, y))
 
 
 func _on_room_transition_triggered(
@@ -113,7 +427,9 @@ func _on_room_transition_triggered(
 	transition: RoomTransition,
 	player_body: Node2D
 ) -> void:
-	if _transition_cooldown > 0.0 or _camera.is_transitioning():
+	if _transition_cooldown > 0.0 or _camera.is_transitioning() or (_transition_curtain != null and _transition_curtain.is_active()):
+		return
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 	if from_room != _active_room:
 		return
@@ -128,14 +444,44 @@ func _on_room_transition_triggered(
 
 
 func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_camera: bool) -> void:
+	if instant_camera or _transition_curtain == null:
+		_commit_room_switch(target_room, player_global_pos, instant_camera)
+		return
+
+	var residual_vx: float = clampf(_player.velocity.x * 0.35, -45.0, 45.0)
+	_player.set_transition_frozen(true)
+	_transition_curtain.play_transition(
+		func() -> void:
+			_commit_room_switch(target_room, player_global_pos, true)
+			_player.velocity = Vector2(residual_vx, 0.0),
+		func() -> void:
+			_player.set_transition_frozen(false)
+			_transition_cooldown = transition_cooldown_sec
+	)
+
+
+func _commit_room_switch(
+	target_room: BaseRoom,
+	player_global_pos: Vector2,
+	instant_camera: bool
+) -> void:
 	if _active_room != null and _active_room != target_room:
 		_active_room.set_room_active(false)
 
 	_active_room = target_room
 	_active_room.set_room_active(true)
+	_hostile_controller.set_active_room(_active_room)
 	_player.global_position = player_global_pos
 	if not instant_camera:
 		_player.set_transition_frozen(true)
+
+	_camera.set_static_framing(_active_room.uses_static_camera())
+	if instant_camera:
+		_camera.request_instant_next_snap()
+	_sector_parallax.set_pending_foreground_profile(
+		_active_room.has_foreground,
+		_active_room.get_effective_fg_profile()
+	)
 
 	_sync_rain_exposure()
 	GameState.set_current_room(
@@ -143,6 +489,7 @@ func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_came
 		_active_room.sector,
 		_active_room.get_world_bounds()
 	)
+	_sector_parallax.sync_to_camera()
 
 
 func _compute_transition_destination(
@@ -169,6 +516,8 @@ func _compute_transition_destination(
 
 
 func _on_camera_transition_finished(_new_bounds: Rect2) -> void:
+	if _transition_curtain != null and _transition_curtain.is_active():
+		return
 	_player.set_transition_frozen(false)
 
 
@@ -179,8 +528,10 @@ func _on_rain_state_changed(_is_raining: bool) -> void:
 func _sync_rain_exposure() -> void:
 	if _active_room == null:
 		_player.is_exposed_to_rain = false
+		_weather_controller.set_sheltered(true)
 		return
 	_player.is_exposed_to_rain = TimeManager.is_raining and not _active_room.is_sheltered
+	_weather_controller.set_sheltered(_active_room.is_sheltered)
 
 
 func _on_player_died(_cause: StringName) -> void:
@@ -191,7 +542,10 @@ func _on_player_died(_cause: StringName) -> void:
 func _respawn_player_in_active_room() -> void:
 	if not is_instance_valid(_player) or _active_room == null:
 		return
-	_player.respawn_at(_active_room.get_spawn_position(&"default"))
+	var spawn_pos: Vector2 = _active_room.get_spawn_position(&"default")
+	_player.respawn_at(spawn_pos)
+	if _hostile_controller.is_encounter_active():
+		_hostile_controller.reposition_boxes_safely_away_from(spawn_pos)
 
 
 func _on_player_health_changed(current_hp: float, max_hp: float) -> void:
@@ -204,21 +558,56 @@ func _on_player_stamina_changed(current_stamina: float, max_stamina: float) -> v
 	_latest_max_stamina = max_stamina
 
 
+func _on_interaction_prompt_changed(is_visible: bool, prompt_text: String) -> void:
+	_active_prompt_text = prompt_text if is_visible else ""
+
+
+func _on_false_memory_collected(memory_id: StringName, total_collected: int) -> void:
+	_last_event_log = "Memory %s collected (%d)" % [String(memory_id), total_collected]
+
+
+func _on_quantum_key_acquired() -> void:
+	_last_event_log = "Quantum Key acquired!"
+
+
+func _on_document_collected(_doc_id: StringName, title: String, doi: String, _total: int) -> void:
+	_last_event_log = "Doc: %s [DOI: %s]" % [title, doi]
+
+
+func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, has_key: bool) -> void:
+	if state == &"decrypted":
+		_last_event_log = "RSA Terminal DECRYPTED (truth_discovered=true)"
+	elif not has_key:
+		_last_event_log = "RSA Terminal LOCKED (Quantum Key required)"
+
+
+func _on_guide_message_requested(text: String, _msg_type: GuideManager.MessageType, _duration: float) -> void:
+	_last_event_log = text
+
+
 func _update_debug_hud() -> void:
 	var room_name: String = String(_active_room.room_id) if _active_room != null else "none"
-	var hazard_label: String = "WATER!" if _player.is_in_water() else ("RAIN!" if _player.is_exposed_to_rain else "DRY")
-	var pulse_cd: float = _player.get_pulse_cooldown_remaining()
-	var pulse_label: String = "READY" if pulse_cd <= 0.0 else "%.2fs" % pulse_cd
+	var hazard_label: String = "WATER!" if _player.is_in_water() else ("RAIN!" if _player.is_taking_rain_damage() else ("SHELTER" if _player.is_exposed_to_rain else "DRY"))
+	var anim_name: String = String(_player.get_current_animation_name())
+	var key_label: String = "YES" if GameState.has_quantum_key else "NO"
+	var truth_label: String = "YES" if GameState.truth_discovered else "NO"
+	var prompt_line: String = ("  |  Focus: %s" % _active_prompt_text) if not _active_prompt_text.is_empty() else ""
+	var event_line: String = ("\nLog: %s" % _last_event_log) if not _last_event_log.is_empty() else ""
 	_debug_label.text = (
-		"Room: %s  |  HP: %.0f/%.0f  |  Stamina: %.0f/%.0f  |  Env: %s  |  Pulse: %s  |  Converted: %d\n"
-		+ "[A/D / Arrows] Walk   [Shift] Sprint   [Space/W/Up] Jump   [F / LMB] 360° Pulse"
+		"Sector: %s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Conv: %d  |  Mem: %d  Key: %s  Doc: %d  Truth: %s%s\n"
+		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [E] Interact  [F/LMB] Pulse  [Q] Ask  [B] Boss  [P] Proj  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector [F3] Debug%s"
 	) % [
 		room_name,
+		_sector_parallax.current_climate_label,
+		anim_name,
 		_latest_hp,
 		_latest_max_hp,
-		_latest_stamina,
-		_latest_max_stamina,
 		hazard_label,
-		pulse_label,
 		GameState.mobs_converted,
+		GameState.collected_memories.size(),
+		key_label,
+		GameState.get_collected_document_count(),
+		truth_label,
+		prompt_line,
+		event_line,
 	]

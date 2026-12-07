@@ -1,0 +1,43 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://bbo6sw5jcpdmd"]
+
+[ext_resource type="Texture2D" uid="uid://b5qwwpdpiv0pg" path="res://assets/sprites/vfx/correction_pulse_vfx.png" id="1_sipw5"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_hir1a"]
+atlas = ExtResource("1_sipw5")
+region = Rect2(0, 0, 96, 96)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xrycd"]
+atlas = ExtResource("1_sipw5")
+region = Rect2(96, 0, 96, 96)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xka5t"]
+atlas = ExtResource("1_sipw5")
+region = Rect2(192, 0, 96, 96)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n5kch"]
+atlas = ExtResource("1_sipw5")
+region = Rect2(288, 0, 96, 96)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_hir1a")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_xrycd")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_xka5t")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_n5kch")
+}],
+"loop": 0,
+"name": &"pulse",
+"speed": 24.0
+}]

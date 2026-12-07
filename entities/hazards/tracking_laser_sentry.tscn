@@ -1,0 +1,78 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://entities/hazards/tracking_laser_sentry.gd" id="1_tracking_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hazards/tracking_sentry_base.png" id="2_base_tex"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/hazards/tracking_sentry_frames.tres" id="3_head_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/vfx/shock_sparks_frames.tres" id="4_sparks_frames"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hazards/laser_beam.png" id="5_beam_tex"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/hazards/laser_impact_frames.tres" id="6_impact_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pulse_body"]
+size = Vector2(22, 22)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_beam"]
+size = Vector2(6, 120)
+
+[node name="TrackingLaserSentry" type="Node2D"]
+script = ExtResource("1_tracking_script")
+
+[node name="BaseSprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_base_tex")
+
+[node name="HeadPivot" type="Node2D" parent="."]
+position = Vector2(0, 4)
+
+[node name="HeadSprite" type="AnimatedSprite2D" parent="HeadPivot"]
+z_index = 1
+sprite_frames = ExtResource("3_head_frames")
+animation = &"idle"
+
+[node name="DisabledSparks" type="AnimatedSprite2D" parent="HeadPivot"]
+visible = false
+z_index = 4
+sprite_frames = ExtResource("4_sparks_frames")
+animation = &"sparks"
+
+[node name="PulseBody" type="Area2D" parent="." groups=["pulse_only"]]
+collision_layer = 8
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="PulseBody"]
+shape = SubResource("RectangleShape2D_pulse_body")
+
+[node name="BeamRay" type="RayCast2D" parent="."]
+target_position = Vector2(0, 280)
+collision_mask = 1
+
+[node name="AimLine" type="Line2D" parent="."]
+visible = false
+z_index = 3
+width = 1.0
+default_color = Color(1, 0.8, 0.2, 0.72)
+
+[node name="BeamLine" type="Line2D" parent="."]
+visible = false
+z_index = 4
+texture_repeat = 2
+width = 8.0
+texture = ExtResource("5_beam_tex")
+texture_mode = 1
+
+[node name="BeamHitbox" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BeamHitbox"]
+shape = SubResource("RectangleShape2D_beam")
+disabled = true
+
+[node name="ImpactVFX" type="AnimatedSprite2D" parent="."]
+visible = false
+z_index = 5
+sprite_frames = ExtResource("6_impact_frames")
+animation = &"impact"
+
+[node name="ScreenNotifier" type="VisibleOnScreenNotifier2D" parent="."]
+rect = Rect2(-24, -24, 48, 48)

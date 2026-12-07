@@ -1,0 +1,58 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://gn4kxiewi143"]
+
+[ext_resource type="Texture2D" uid="uid://c43o8q7q1rt45" path="res://assets/sprites/hazards/tracking_sentry_head.png" id="1_avs8i"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_v7w1b"]
+atlas = ExtResource("1_avs8i")
+region = Rect2(24, 0, 24, 24)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_uiw4f"]
+atlas = ExtResource("1_avs8i")
+region = Rect2(72, 0, 24, 24)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3xrsn"]
+atlas = ExtResource("1_avs8i")
+region = Rect2(48, 0, 24, 24)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5yl4t"]
+atlas = ExtResource("1_avs8i")
+region = Rect2(0, 0, 24, 24)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_v7w1b")
+}],
+"loop": 1,
+"name": &"aim",
+"speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_uiw4f")
+}],
+"loop": 1,
+"name": &"disabled",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_3xrsn")
+}],
+"loop": 1,
+"name": &"fire",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_5yl4t")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 4.0
+}]

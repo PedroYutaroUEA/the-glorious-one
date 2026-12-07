@@ -8,3 +8,10 @@ BOOTSTRAP_ANTIGRAVITY.md
 # Environment stuff
 builds/
 .env
+raw_assets
+*.zip
+*.py
+export_*
+feature_*
+script_*
+text_editor_*
