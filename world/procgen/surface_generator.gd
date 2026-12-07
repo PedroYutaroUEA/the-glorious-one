@@ -247,8 +247,13 @@ static func _smooth_dry_around_basins(
 		for x: int in range(left_fixed + 1, right_fixed):
 			if is_basin_col[x] == 1:
 				continue
-			# Keep immediate basin bank locked to water surface level
-			if (x + 1 < w and is_basin_col[x + 1] == 1) or (x - 1 >= 0 and is_basin_col[x - 1] == 1):
+			# Keep 2-tile-wide basin banks locked to water surface level for 2x2 autotile solidity
+			var near_basin: bool = false
+			for dx: int in [-2, -1, 1, 2]:
+				if x + dx >= 0 and x + dx < w and is_basin_col[x + dx] == 1:
+					near_basin = true
+					break
+			if near_basin:
 				continue
 			var prev_y: int = profile[x - 1]
 			if profile[x] > prev_y + 1:
@@ -258,7 +263,12 @@ static func _smooth_dry_around_basins(
 		for x: int in range(right_fixed - 1, left_fixed, -1):
 			if is_basin_col[x] == 1:
 				continue
-			if (x + 1 < w and is_basin_col[x + 1] == 1) or (x - 1 >= 0 and is_basin_col[x - 1] == 1):
+			var near_basin_r: bool = false
+			for dx: int in [-2, -1, 1, 2]:
+				if x + dx >= 0 and x + dx < w and is_basin_col[x + dx] == 1:
+					near_basin_r = true
+					break
+			if near_basin_r:
 				continue
 			var next_y: int = profile[x + 1]
 			if profile[x] > next_y + 1:
@@ -328,6 +338,10 @@ static func _carve_water_basins(
 		var half_w: int = rng.randi_range(2, 4)
 		var bx0: int = maxi(safe_start, cx - half_w)
 		var bx1: int = mini(safe_end, cx + half_w)
+		if not spans.is_empty():
+			var prev_span: Vector2i = spans[spans.size() - 1]
+			if bx0 <= prev_span.y + 3:
+				bx0 = prev_span.y + 4
 		if bx1 - bx0 + 1 < 4:
 			continue
 
@@ -335,13 +349,13 @@ static func _carve_water_basins(
 		var left_bank_y: int = clampi(profile[bx0 - 1], 7, water_surface_cap)
 		var right_bank_y: int = clampi(profile[bx1 + 1], 7, water_surface_cap)
 		var bank_y: int = maxi(left_bank_y, right_bank_y)
-		# Ensure gentle approach into bank
+		# Ensure 2-tile-wide solid banks on both sides so 2x2 autotile never erodes the lip
 		profile[bx0 - 1] = bank_y
 		if bx0 - 2 >= safe_start - 2:
-			profile[bx0 - 2] = clampi(profile[bx0 - 2], bank_y - 1, bank_y + 1)
+			profile[bx0 - 2] = bank_y
 		profile[bx1 + 1] = bank_y
 		if bx1 + 2 <= safe_end + 2:
-			profile[bx1 + 2] = clampi(profile[bx1 + 2], bank_y - 1, bank_y + 1)
+			profile[bx1 + 2] = bank_y
 
 		var basin_w: int = bx1 - bx0 + 1
 		var sub_depths: PackedInt32Array = PackedInt32Array()
