@@ -221,6 +221,34 @@ func is_attack_hitbox_active() -> bool:
 	return not _damage_shape.disabled
 
 
+func export_state() -> Dictionary:
+	return {
+		"is_core": is_core,
+		"hp": current_hp,
+		"max_hp": max_hp,
+		"x": global_position.x,
+		"y": global_position.y,
+		"state": int(current_state),
+		"state_timer": maxf(_state_timer, 0.0),
+	}
+
+
+func restore_runtime_state(
+	saved_hp: int,
+	saved_state_val: int,
+	saved_timer: float
+) -> void:
+	current_hp = clampi(saved_hp, 1, max_hp)
+	_sync_damage_visuals()
+	# Never restore straight into ATTACK/TELEGRAPH on load to prevent unfair frame-0 hits.
+	var next_state: BossState = clampi(saved_state_val, BossState.SPAWN_IN, BossState.RECOVER) as BossState
+	if next_state == BossState.ATTACK or next_state == BossState.TELEGRAPH:
+		next_state = BossState.HOVER_PATROL
+	_enter_state(next_state)
+	if saved_timer > 0.01 and next_state == clampi(saved_state_val, BossState.SPAWN_IN, BossState.RECOVER):
+		_state_timer = clampf(saved_timer, 0.05, 2.0)
+
+
 func _enter_state(next_state: BossState) -> void:
 	current_state = next_state
 	_set_damage_hitbox_active(next_state == BossState.ATTACK)

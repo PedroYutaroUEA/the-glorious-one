@@ -14,6 +14,7 @@ var _encounter_active: bool = false
 var _core_box: HostileDialogBox = null
 var _minion_boxes: Array[HostileDialogBox] = []
 var _reinforcement_spawned: bool = false
+var _popup_seq: int = 0
 
 
 func _ready() -> void:
@@ -43,6 +44,95 @@ func get_active_minions() -> Array[HostileDialogBox]:
 		if is_instance_valid(box):
 			alive.append(box)
 	return alive
+
+
+func clear_encounter() -> void:
+	_encounter_active = false
+	_reinforcement_spawned = false
+	if _core_box != null and is_instance_valid(_core_box):
+		_core_box.queue_free()
+	_core_box = null
+	for box: HostileDialogBox in _minion_boxes:
+		if is_instance_valid(box):
+			box.queue_free()
+	_minion_boxes.clear()
+
+
+func export_state() -> Dictionary:
+	if not _encounter_active or _core_box == null or not is_instance_valid(_core_box):
+		return {"active": false}
+	var minions_out: Array[Dictionary] = []
+	for minion: HostileDialogBox in get_active_minions():
+		minions_out.append(minion.export_state())
+	return {
+		"active": true,
+		"reinforcement_spawned": _reinforcement_spawned,
+		"core": _core_box.export_state(),
+		"minions": minions_out,
+	}
+
+
+func restore_state(state: Dictionary) -> void:
+	clear_encounter()
+	if not bool(state.get("active", false)):
+		return
+	if GuideManager.is_terminated or _active_room == null or _player == null:
+		return
+
+	var core_raw: Variant = state.get("core", null)
+	if typeof(core_raw) != TYPE_DICTIONARY:
+		return
+	var core_dict: Dictionary = core_raw as Dictionary
+
+	_encounter_active = true
+	_reinforcement_spawned = bool(state.get("reinforcement_spawned", false))
+
+	var bounds: Rect2 = _active_room.get_world_bounds()
+	var core_max_hp: int = maxi(int(core_dict.get("max_hp", 4)), 1)
+	var core_hp: int = clampi(int(core_dict.get("hp", core_max_hp)), 1, core_max_hp)
+	var core_pos: Vector2 = _resolve_restored_box_pos(core_dict, bounds, 112.0, -64.0)
+	_core_box = _spawn_box(true, core_pos, bounds, core_max_hp)
+	_core_box.restore_runtime_state(
+		core_hp,
+		int(core_dict.get("state", HostileDialogBox.BossState.HOVER_PATROL)),
+		float(core_dict.get("state_timer", 1.2))
+	)
+	_core_box.damaged.connect(_on_core_damaged)
+
+	var minions_raw: Variant = state.get("minions", [])
+	if typeof(minions_raw) == TYPE_ARRAY:
+		var idx: int = 0
+		for item: Variant in (minions_raw as Array):
+			if typeof(item) != TYPE_DICTIONARY:
+				continue
+			var md: Dictionary = item as Dictionary
+			var m_max_hp: int = maxi(int(md.get("max_hp", 2)), 1)
+			var m_hp: int = clampi(int(md.get("hp", m_max_hp)), 1, m_max_hp)
+			var m_pos: Vector2 = _resolve_restored_box_pos(md, bounds, 160.0 + float(idx) * 32.0, -42.0)
+			var minion: HostileDialogBox = _spawn_box(false, m_pos, bounds, m_max_hp)
+			minion.restore_runtime_state(
+				m_hp,
+				int(md.get("state", HostileDialogBox.BossState.HOVER_PATROL)),
+				float(md.get("state_timer", 1.0))
+			)
+			_minion_boxes.append(minion)
+			idx += 1
+
+	encounter_started.emit(_core_box)
+
+
+func _resolve_restored_box_pos(
+	box_dict: Dictionary,
+	bounds: Rect2,
+	fallback_dist: float,
+	fallback_y_offset: float
+) -> Vector2:
+	if box_dict.has("x") and box_dict.has("y"):
+		var bx: float = float(box_dict["x"])
+		var by: float = float(box_dict["y"])
+		if is_finite(bx) and is_finite(by) and bounds.grow(16.0).has_point(Vector2(bx, by)):
+			return Vector2(bx, by)
+	return _compute_safe_spawn_pos(bounds, _player.global_position, fallback_dist, fallback_y_offset)
 
 
 func reposition_boxes_safely_away_from(anchor_pos: Vector2) -> void:
@@ -95,7 +185,8 @@ func _spawn_box(
 	hp: int
 ) -> HostileDialogBox:
 	var box: HostileDialogBox = SCENE_HOSTILE_BOX.instantiate() as HostileDialogBox
-	box.name = "HostileCoreBox" if is_core_box else ("HostilePopup_%d" % Time.get_ticks_msec())
+	_popup_seq += 1
+	box.name = "HostileCoreBox" if is_core_box else ("HostilePopup_%d_%d" % [Time.get_ticks_msec(), _popup_seq])
 	box.configure(is_core_box, bounds, _player, hp)
 	_active_room.entities_container.add_child(box)
 	box.global_position = world_pos

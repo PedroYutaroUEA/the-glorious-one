@@ -14,6 +14,8 @@
 [ext_resource type="PackedScene" path="res://ui/rsa_terminal_screen.tscn" id="12_rsa_screen"]
 [ext_resource type="PackedScene" path="res://ui/ending_three_screen.tscn" id="13_ending_three"]
 [ext_resource type="PackedScene" path="res://ui/transition_curtain.tscn" id="14_transition_curtain"]
+[ext_resource type="PackedScene" path="res://ui/ending_screen.tscn" id="15_ending_screen"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="16_pause_menu"]
 
 [node name="Main" type="Node2D" unique_id=267237155]
 script = ExtResource("1_world_controller_script")
@@ -112,6 +114,10 @@ script = ExtResource("9_hostile_controller")
 [node name="RSATerminalScreen" parent="." unique_id=1310813720 instance=ExtResource("12_rsa_screen")]
 
 [node name="EndingThreeScreen" parent="." unique_id=1695112518 instance=ExtResource("13_ending_three")]
+
+[node name="EndingScreen" parent="." instance=ExtResource("15_ending_screen")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("16_pause_menu")]
 
 [node name="DebugCanvas" type="CanvasLayer" parent="." unique_id=1598369743]
 layer = 30

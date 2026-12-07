@@ -34,6 +34,7 @@ signal interaction_prompt_changed(is_visible: bool, prompt_text: String)
 const DEFAULT_WORLD_SEED: int = 420501
 
 var world_seed: int = DEFAULT_WORLD_SEED
+var room_seeds: Dictionary = {}
 var current_room_id: StringName = &""
 var current_sector: SectorId = SectorId.CAPSULE
 var current_room_bounds: Rect2 = Rect2(0.0, 0.0, 1280.0, 720.0)
@@ -49,16 +50,29 @@ var mechanism_states: Dictionary = {}
 var terminal_states: Dictionary = {}
 var capsule_states: Dictionary = {}
 var triggered_signs: Dictionary = {}
+var converted_mobs: Dictionary = {}
 var active_ending: EndingType = EndingType.NONE
 
 
 func get_room_seed(room_id: StringName) -> int:
+	if room_seeds.has(room_id):
+		return int(room_seeds[room_id])
 	# FNV-1a 32-bit deterministic hash combining world_seed and room_id.
 	var hash_val: int = 2166136261 ^ (world_seed & 0xFFFFFFFF)
 	var bytes: PackedByteArray = String(room_id).to_utf8_buffer()
 	for byte_val: int in bytes:
 		hash_val = ((hash_val ^ byte_val) * 16777619) & 0xFFFFFFFF
 	return hash_val
+
+
+func set_room_seed(room_id: StringName, seed_val: int) -> void:
+	if room_id == &"":
+		return
+	room_seeds[room_id] = seed_val
+
+
+func clear_room_seeds() -> void:
+	room_seeds.clear()
 
 
 func set_current_room(room_id: StringName, sector: SectorId, room_bounds: Rect2) -> void:
@@ -92,6 +106,34 @@ func register_mob_converted() -> void:
 	mob_converted.emit(mobs_converted, total_surface_mobs)
 	if total_surface_mobs > 0 and mobs_converted >= total_surface_mobs and not truth_discovered:
 		trigger_ending(EndingType.OBEDIENCE)
+
+
+func mark_mob_converted(
+	mob_id: StringName,
+	pos: Vector2 = Vector2.ZERO,
+	facing: int = -1
+) -> void:
+	if mob_id == &"":
+		register_mob_converted()
+		return
+	var already_converted: bool = converted_mobs.has(mob_id)
+	converted_mobs[mob_id] = {
+		"x": pos.x,
+		"y": pos.y,
+		"facing": facing,
+	}
+	if not already_converted:
+		register_mob_converted()
+
+
+func is_mob_converted(mob_id: StringName) -> bool:
+	return mob_id != &"" and converted_mobs.has(mob_id)
+
+
+func get_converted_mob_data(mob_id: StringName) -> Dictionary:
+	if converted_mobs.has(mob_id) and typeof(converted_mobs[mob_id]) == TYPE_DICTIONARY:
+		return converted_mobs[mob_id] as Dictionary
+	return {}
 
 
 func acquire_quantum_key() -> void:
@@ -204,7 +246,7 @@ func get_terminal_state(
 	fallback: StringName = &"active"
 ) -> StringName:
 	if terminal_states.has(terminal_id):
-		return terminal_states[terminal_id] as StringName
+		return StringName(terminal_states[terminal_id])
 	return fallback
 
 
@@ -223,7 +265,7 @@ func get_capsule_state(
 	fallback: StringName = &"open"
 ) -> StringName:
 	if capsule_states.has(capsule_id):
-		return capsule_states[capsule_id] as StringName
+		return StringName(capsule_states[capsule_id])
 	return fallback
 
 
@@ -257,6 +299,7 @@ func reset_state(new_seed: int = -1) -> void:
 		world_seed = new_seed
 	else:
 		world_seed = DEFAULT_WORLD_SEED
+	room_seeds.clear()
 	current_room_id = &""
 	current_sector = SectorId.CAPSULE
 	current_room_bounds = Rect2(0.0, 0.0, 1280.0, 720.0)
@@ -271,4 +314,5 @@ func reset_state(new_seed: int = -1) -> void:
 	terminal_states.clear()
 	capsule_states.clear()
 	triggered_signs.clear()
+	converted_mobs.clear()
 	active_ending = EndingType.NONE

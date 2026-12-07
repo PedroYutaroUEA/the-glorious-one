@@ -31,6 +31,9 @@ var is_offline: bool = false
 var is_terminated: bool = false
 
 var _interference_clock: float = 0.0
+var _directional_hint_active: bool = false
+var _directional_hint_dir: Vector2 = Vector2.ZERO
+var _directional_hint_label: String = ""
 
 
 func _ready() -> void:
@@ -86,7 +89,32 @@ func set_directional_hint(
 ) -> void:
 	if (is_terminated or is_offline) and active:
 		return
+	_directional_hint_active = active
+	_directional_hint_dir = target_direction if active else Vector2.ZERO
+	_directional_hint_label = label if active else ""
 	directional_hint_updated.emit(active, target_direction, label)
+
+
+func get_directional_hint_state() -> Dictionary:
+	return {
+		"active": _directional_hint_active,
+		"dir_x": _directional_hint_dir.x,
+		"dir_y": _directional_hint_dir.y,
+		"label": _directional_hint_label,
+	}
+
+
+func restore_directional_hint(active: bool, target_direction: Vector2, label: String) -> void:
+	if is_terminated or is_offline or current_mode == GuideMode.HOSTILE:
+		_directional_hint_active = false
+		_directional_hint_dir = Vector2.ZERO
+		_directional_hint_label = ""
+		directional_hint_updated.emit(false, Vector2.ZERO, "")
+		return
+	_directional_hint_active = active
+	_directional_hint_dir = target_direction if active else Vector2.ZERO
+	_directional_hint_label = label if active else ""
+	directional_hint_updated.emit(_directional_hint_active, _directional_hint_dir, _directional_hint_label)
 
 
 func set_signal_integrity(value: float) -> void:
@@ -133,6 +161,31 @@ func reset_state() -> void:
 	signal_integrity = 100.0
 	set_directional_hint(false)
 	dismiss_message()
+	signal_integrity_changed.emit(signal_integrity)
+	guide_mode_changed.emit(current_mode)
+
+
+func restore_state(
+	saved_terminated: bool,
+	saved_mode: GuideMode,
+	saved_integrity: float
+) -> void:
+	_interference_clock = 0.0
+	is_terminated = saved_terminated
+	if is_terminated:
+		current_mode = GuideMode.OFFLINE
+		is_offline = true
+		signal_integrity = 0.0
+		set_directional_hint(false)
+		dismiss_message()
+		signal_integrity_changed.emit(signal_integrity)
+		guide_mode_changed.emit(current_mode)
+		guide_os_terminated.emit()
+		return
+
+	current_mode = saved_mode
+	is_offline = (current_mode == GuideMode.OFFLINE)
+	signal_integrity = clampf(saved_integrity, 0.0, 100.0)
 	signal_integrity_changed.emit(signal_integrity)
 	guide_mode_changed.emit(current_mode)
 

@@ -1,0 +1,147 @@
+class_name MainMenu
+extends Control
+
+const MAIN_GAME_SCENE_PATH: String = "res://scenes/main.tscn"
+const CLEAR_COLOR_MENU: Color = Color("#080C12")
+
+@onready var _menu_card: Control = $MenuCard
+@onready var _continue_button: Button = $MenuCard/ButtonList/ContinueButton
+@onready var _new_game_button: Button = $MenuCard/ButtonList/NewGameButton
+@onready var _settings_button: Button = $MenuCard/ButtonList/SettingsButton
+@onready var _quit_button: Button = $MenuCard/ButtonList/QuitButton
+@onready var _save_status_label: Label = $MenuCard/SaveStatusLabel
+
+@onready var _confirm_overlay: Control = $ConfirmNewGameOverlay
+@onready var _confirm_yes_button: Button = $ConfirmNewGameOverlay/ConfirmCard/ButtonRow/ConfirmButton
+@onready var _confirm_cancel_button: Button = $ConfirmNewGameOverlay/ConfirmCard/ButtonRow/CancelButton
+
+@onready var _settings_overlay: Control = $SettingsOverlay
+@onready var _settings_panel: SettingsPanel = $SettingsOverlay/SettingsPanel
+
+
+func _ready() -> void:
+	get_tree().paused = false
+	get_viewport().gui_release_focus()
+	TimeManager.pause_cycle()
+	RenderingServer.set_default_clear_color(CLEAR_COLOR_MENU)
+
+	_confirm_overlay.visible = false
+	_settings_overlay.visible = false
+
+	_continue_button.focus_mode = Control.FOCUS_NONE
+	_new_game_button.focus_mode = Control.FOCUS_NONE
+	_settings_button.focus_mode = Control.FOCUS_NONE
+	_quit_button.focus_mode = Control.FOCUS_NONE
+	_confirm_yes_button.focus_mode = Control.FOCUS_NONE
+	_confirm_cancel_button.focus_mode = Control.FOCUS_NONE
+
+	if OS.has_feature("web"):
+		_quit_button.visible = false
+
+	_continue_button.pressed.connect(_on_continue_pressed)
+	_new_game_button.pressed.connect(_on_new_game_pressed)
+	_settings_button.pressed.connect(_on_settings_pressed)
+	_quit_button.pressed.connect(_on_quit_pressed)
+	_confirm_yes_button.pressed.connect(_on_confirm_new_game_pressed)
+	_confirm_cancel_button.pressed.connect(_on_cancel_new_game_pressed)
+	_settings_panel.closed.connect(_on_settings_closed)
+
+	refresh_save_state()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key_event: InputEventKey = event as InputEventKey
+	if key_event == null or not key_event.pressed or key_event.echo:
+		return
+	if key_event.keycode != KEY_ESCAPE:
+		return
+
+	if _settings_overlay.visible:
+		_on_settings_closed()
+		get_viewport().set_input_as_handled()
+	elif _confirm_overlay.visible:
+		_on_cancel_new_game_pressed()
+		get_viewport().set_input_as_handled()
+
+
+func refresh_save_state() -> void:
+	var summary: Dictionary = SaveManager.get_save_summary()
+	var is_valid: bool = bool(summary.get("valid", false))
+	var is_corrupted: bool = bool(summary.get("corrupted", false))
+	_continue_button.disabled = not is_valid
+
+	if is_valid:
+		var phase_pt: String = "NOITE" if String(summary.get("phase_name", "DAY")) == "NIGHT" else "DIA"
+		var suffix: String = " | ALPHA-5 LIVRE" if bool(summary.get("is_terminated", false)) else ""
+		_save_status_label.text = "REGISTRO: %s | %s %02d%s" % [
+			String(summary.get("room_id", &"sector_1")).to_upper(),
+			phase_pt,
+			int(summary.get("day_count", 1)),
+			suffix,
+		]
+		_save_status_label.add_theme_color_override(&"font_color", Color("#58F287"))
+	elif is_corrupted:
+		_save_status_label.text = "REGISTRO CORROMPIDO — INICIE NOVO JOGO"
+		_save_status_label.add_theme_color_override(&"font_color", Color("#FF4D4D"))
+	else:
+		_save_status_label.text = "SEM REGISTRO SALVO"
+		_save_status_label.add_theme_color_override(&"font_color", Color("#7A92A6"))
+
+
+func is_confirm_dialog_visible() -> bool:
+	return _confirm_overlay.visible
+
+
+func is_settings_visible() -> bool:
+	return _settings_overlay.visible
+
+
+func _on_continue_pressed() -> void:
+	if not SaveManager.prepare_continue():
+		refresh_save_state()
+		return
+	get_viewport().gui_release_focus()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MAIN_GAME_SCENE_PATH)
+
+
+func _on_new_game_pressed() -> void:
+	if SaveManager.has_valid_save():
+		_confirm_overlay.visible = true
+		get_viewport().gui_release_focus()
+		return
+	_start_fresh_game(false)
+
+
+func _on_confirm_new_game_pressed() -> void:
+	_confirm_overlay.visible = false
+	_start_fresh_game(true)
+
+
+func _on_cancel_new_game_pressed() -> void:
+	_confirm_overlay.visible = false
+	get_viewport().gui_release_focus()
+
+
+func _start_fresh_game(delete_existing_save: bool) -> void:
+	SaveManager.prepare_new_game(delete_existing_save)
+	get_viewport().gui_release_focus()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(MAIN_GAME_SCENE_PATH)
+
+
+func _on_settings_pressed() -> void:
+	_menu_card.visible = false
+	_settings_panel.sync_from_save_manager()
+	_settings_overlay.visible = true
+	get_viewport().gui_release_focus()
+
+
+func _on_settings_closed() -> void:
+	_settings_overlay.visible = false
+	_menu_card.visible = true
+	get_viewport().gui_release_focus()
+
+
+func _on_quit_pressed() -> void:
+	get_tree().quit()

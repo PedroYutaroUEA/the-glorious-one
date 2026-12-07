@@ -34,6 +34,7 @@ var _muzzle_origin: Vector2 = Vector2(0.0, 6.0)
 
 
 func _ready() -> void:
+	add_to_group(&"laser_sentries")
 	var dir: Vector2 = beam_direction.normalized()
 	if dir.is_zero_approx():
 		dir = Vector2.DOWN
@@ -67,6 +68,44 @@ func _physics_process(delta: float) -> void:
 
 func receive_correction_pulse(_origin: Vector2) -> void:
 	_enter_state(State.DISABLED)
+
+
+func get_persistent_id() -> StringName:
+	var parent_cursor: Node = get_parent()
+	while parent_cursor != null:
+		if parent_cursor is BaseRoom:
+			var room: BaseRoom = parent_cursor as BaseRoom
+			return StringName("%s:%s" % [String(room.room_id), name])
+		parent_cursor = parent_cursor.get_parent()
+	return StringName(name)
+
+
+func export_state() -> Dictionary:
+	return {
+		"state": int(current_state),
+		"state_timer": maxf(_state_timer, 0.0),
+	}
+
+
+func restore_state(state: Dictionary) -> void:
+	var raw_state: int = int(state.get("state", State.IDLE))
+	var clamped_state: State = clampi(raw_state, State.IDLE, State.DISABLED) as State
+	_enter_state(clamped_state)
+	var max_dur: float = _get_duration_for_state(clamped_state)
+	_state_timer = clampf(float(state.get("state_timer", max_dur)), 0.01, maxf(max_dur, 0.01))
+
+
+func _get_duration_for_state(st: State) -> float:
+	match st:
+		State.IDLE:
+			return idle_duration
+		State.AIM:
+			return aim_duration
+		State.FIRE:
+			return fire_duration
+		State.DISABLED:
+			return disabled_duration
+	return idle_duration
 
 
 func _advance_cycle_offset(offset: float) -> void:
