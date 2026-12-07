@@ -39,7 +39,17 @@ const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curta
 var _transition_curtain: TransitionCurtain = null
 
 var _rooms: Dictionary = {}
-var _room_order: Array[StringName] = [&"sector_1", &"sector_2", &"sector_3"]
+var _room_order: Array[StringName] = [
+	&"sector_1",
+	&"sector_2",
+	&"sector_3",
+	&"proc_cave",
+	&"proc_shaft",
+	&"proc_surface",
+	&"proc_ruins",
+]
+var _proc_room_seeds: Dictionary = {}
+var _proc_room_results: Dictionary = {}
 var _active_room: BaseRoom = null
 var _transition_cooldown: float = 0.0
 var _latest_hp: float = 100.0
@@ -58,6 +68,7 @@ func _ready() -> void:
 		add_child(_transition_curtain)
 
 	_build_block2_mockup_rooms()
+	_build_procgen_mockup_rooms()
 	_register_rooms()
 
 	_camera.follow_target = _player
@@ -119,6 +130,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				GuideManager.trigger_hostile_mode(_player.global_position)
 		KEY_F3:
 			_debug_canvas.visible = not _debug_canvas.visible
+		KEY_R:
+			_reseed_active_procgen_room()
 		KEY_TAB:
 			_jump_to_next_sector()
 
@@ -387,6 +400,183 @@ func _build_block2_mockup_rooms() -> void:
 		room_s3.entities_container.add_child(terminal_s3)
 
 
+func _build_procgen_mockup_rooms() -> void:
+	var room_cave: BaseRoom = _rooms_container.get_node_or_null(^"RoomProcCave") as BaseRoom
+	var room_shaft: BaseRoom = _rooms_container.get_node_or_null(^"RoomProcShaft") as BaseRoom
+	var room_surface: BaseRoom = _rooms_container.get_node_or_null(^"RoomProcSurface") as BaseRoom
+	var room_ruins: BaseRoom = _rooms_container.get_node_or_null(^"RoomProcRuins") as BaseRoom
+
+	for room: BaseRoom in [room_cave, room_shaft, room_surface, room_ruins]:
+		if room == null:
+			continue
+		var initial_seed: int = GameState.get_room_seed(room.room_id)
+		_proc_room_seeds[room.room_id] = initial_seed
+		_populate_procgen_room(room, initial_seed)
+
+	if room_cave != null:
+		room_cave.configure_edge_transition(&"TransitionLeft", &"proc_ruins", Vector2.LEFT, &"entry_right", 20.0)
+		room_cave.configure_edge_transition(&"TransitionRight", &"proc_shaft", Vector2.RIGHT, &"entry_top", 20.0)
+
+	if room_shaft != null:
+		room_shaft.configure_edge_transition(&"TransitionTop", &"proc_cave", Vector2.UP, &"entry_right", 20.0)
+		room_shaft.configure_edge_transition(&"TransitionBottom", &"proc_surface", Vector2.DOWN, &"entry_left", 20.0)
+
+	if room_surface != null:
+		room_surface.configure_edge_transition(&"TransitionLeft", &"proc_shaft", Vector2.LEFT, &"entry_bottom", 20.0)
+		room_surface.configure_edge_transition(&"TransitionRight", &"proc_ruins", Vector2.RIGHT, &"entry_left", 20.0)
+
+	if room_ruins != null:
+		room_ruins.configure_edge_transition(&"TransitionLeft", &"proc_surface", Vector2.LEFT, &"entry_right", 20.0)
+		room_ruins.configure_edge_transition(&"TransitionRight", &"proc_cave", Vector2.RIGHT, &"entry_left", 20.0)
+
+
+func _populate_procgen_room(room: BaseRoom, seed_val: int) -> ProcGenCore.ProcGenResult:
+	_clear_room_entities(room)
+
+	var result: ProcGenCore.ProcGenResult = null
+	match room.room_id:
+		&"proc_cave":
+			result = CaveGenerator.generate(seed_val)
+		&"proc_shaft":
+			result = CaveGenerator.generate(seed_val, {"width_tiles": 27, "height_tiles": 45})
+		&"proc_surface":
+			result = SurfaceGenerator.generate(seed_val)
+		&"proc_ruins":
+			result = RuinsGenerator.generate(seed_val)
+		_:
+			return null
+
+	ProcGenCore.apply_to_room(room, result)
+	_sync_procgen_entry_spawns(room, result)
+	_spawn_procgen_entities(room, result, seed_val)
+	_proc_room_results[room.room_id] = result
+	return result
+
+
+func _clear_room_entities(room: BaseRoom) -> void:
+	for child: Node in room.entities_container.get_children():
+		room.entities_container.remove_child(child)
+		child.queue_free()
+
+
+func _sync_procgen_entry_spawns(room: BaseRoom, result: ProcGenCore.ProcGenResult) -> void:
+	for edge_key_var: Variant in result.entry_zones.keys():
+		var edge_name: String = String(edge_key_var)
+		var ez: Dictionary = result.entry_zones[edge_key_var]
+		var anchor_cell: Vector2i = ez.get("anchor_cell", Vector2i.ZERO)
+		var marker_name: String = "entry_%s" % edge_name
+		var marker: Marker2D = room.spawn_points_container.get_node_or_null(NodePath(marker_name)) as Marker2D
+		if marker == null:
+			marker = Marker2D.new()
+			marker.name = marker_name
+			room.spawn_points_container.add_child(marker)
+		marker.position = ProcGenCore.cell_to_feet_px(anchor_cell)
+
+
+func _spawn_procgen_entities(room: BaseRoom, result: ProcGenCore.ProcGenResult, seed_val: int) -> void:
+	var styles: Array[MobMedium.AttackStyle] = [
+		MobMedium.AttackStyle.MELEE,
+		MobMedium.AttackStyle.RANGED,
+		MobMedium.AttackStyle.HYBRID,
+	]
+	for idx: int in range(result.mob_spawns.size()):
+		var pos: Vector2 = result.mob_spawns[idx]
+		var mob_seed: int = seed_val ^ ((idx + 1) * 7919)
+		if room.room_id == &"proc_shaft" or (idx % 2 == 0):
+			_spawn_mob_small(room, StringName("ProcMobSmall_%d" % idx), pos, mob_seed)
+		else:
+			var style: MobMedium.AttackStyle = styles[posmod(idx, styles.size())]
+			_spawn_mob_medium(room, StringName("ProcMobMedium_%d" % idx), pos, mob_seed, style)
+
+	if result.quantum_key_spawn.is_finite():
+		var qkey: QuantumKey = SCENE_QUANTUM_KEY.instantiate() as QuantumKey
+		qkey.name = "ProcQuantumKey"
+		qkey.persistent_id = &"proc_ruins_quantum_key"
+		qkey.position = result.quantum_key_spawn
+		room.entities_container.add_child(qkey)
+
+	for idx: int in range(result.interactable_spawns.size()):
+		var ipos: Vector2 = result.interactable_spawns[idx]
+		if idx == 0:
+			var sign_node: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
+			sign_node.name = "ProcWarningSign"
+			sign_node.persistent_id = StringName("%s_sign_%d" % [String(room.room_id), seed_val])
+			sign_node.warning_title = "SETOR PROCGEN: %s" % String(room.room_id).to_upper()
+			sign_node.guide_warning_text = "SETOR PROCEDURAL %s (SEED %d). Pressione [R] para gerar nova variacao." % [
+				String(room.room_id).to_upper(),
+				seed_val,
+			]
+			sign_node.position = ipos
+			room.entities_container.add_child(sign_node)
+		elif idx == 1:
+			if room.room_id == &"proc_cave" or room.room_id == &"proc_surface":
+				var mem_node: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
+				mem_node.name = "ProcFalseMemory"
+				mem_node.memory_id = StringName("mem_%s_%d" % [String(room.room_id), seed_val])
+				mem_node.memory_text = "Registro Procedural (%s | seed %d): anomalia mapeada com sucesso." % [
+					String(room.room_id),
+					seed_val,
+				]
+				mem_node.position = ipos + Vector2(0.0, -12.0)
+				room.entities_container.add_child(mem_node)
+			else:
+				var doc_node: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
+				doc_node.name = "ProcDataDocument"
+				doc_node.document_id = StringName("doc_%s_%d" % [String(room.room_id), seed_val])
+				doc_node.document_title = "Log Procedural — %s (seed %d)" % [String(room.room_id), seed_val]
+				doc_node.document_doi = "10.48550/arXiv.2026.ALPHA5-PROC"
+				doc_node.position = ipos + Vector2(0.0, -12.0)
+				room.entities_container.add_child(doc_node)
+		elif idx == 2:
+			if room.room_id == &"proc_surface":
+				var lever: SwitchLever = SCENE_SWITCH_LEVER.instantiate() as SwitchLever
+				lever.name = "ProcSwitchLever"
+				lever.mechanism_id = StringName("mech_%s_%d" % [String(room.room_id), seed_val])
+				lever.position = ipos
+				room.entities_container.add_child(lever)
+			else:
+				var sensor: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+				sensor.name = "ProcPulseSensor"
+				sensor.mechanism_id = StringName("sensor_%s_%d" % [String(room.room_id), seed_val])
+				sensor.latched = true
+				sensor.position = ipos + Vector2(0.0, -24.0)
+				room.entities_container.add_child(sensor)
+
+
+func _reseed_active_procgen_room() -> void:
+	if _active_room == null or not _active_room.use_procedural_gen:
+		return
+	if _camera.is_transitioning() or (_transition_curtain != null and _transition_curtain.is_active()):
+		return
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
+		return
+
+	var cur_seed: int = int(_proc_room_seeds.get(_active_room.room_id, GameState.get_room_seed(_active_room.room_id)))
+	var next_seed: int = int((cur_seed * 1664525 + 1013904223) & 0x7FFFFFFF)
+	if next_seed == cur_seed:
+		next_seed += 1
+	_proc_room_seeds[_active_room.room_id] = next_seed
+
+	_populate_procgen_room(_active_room, next_seed)
+	_player.global_position = _active_room.get_spawn_position(&"default")
+	_player.velocity = Vector2.ZERO
+
+	_camera.set_static_framing(_active_room.uses_static_camera())
+	_camera.request_instant_next_snap()
+	_sector_parallax.set_pending_foreground_profile(
+		_active_room.has_foreground,
+		_active_room.get_effective_fg_profile()
+	)
+	_sync_rain_exposure()
+	GameState.set_current_room(
+		_active_room.room_id,
+		_active_room.sector,
+		_active_room.get_world_bounds()
+	)
+	_sector_parallax.sync_to_camera()
+	_last_event_log = "ProcGen %s re-seeded -> %d" % [String(_active_room.room_id), next_seed]
+
+
 func _spawn_mob_small(room: BaseRoom, mob_name: StringName, pos: Vector2, mob_seed: int) -> void:
 	var mob: MobSmall = SCENE_MOB_SMALL.instantiate() as MobSmall
 	mob.name = mob_name
@@ -587,6 +777,9 @@ func _on_guide_message_requested(text: String, _msg_type: GuideManager.MessageTy
 
 func _update_debug_hud() -> void:
 	var room_name: String = String(_active_room.room_id) if _active_room != null else "none"
+	var seed_suffix: String = ""
+	if _active_room != null and _active_room.use_procedural_gen:
+		seed_suffix = " (seed=%d)" % int(_proc_room_seeds.get(_active_room.room_id, 0))
 	var hazard_label: String = "WATER!" if _player.is_in_water() else ("RAIN!" if _player.is_taking_rain_damage() else ("SHELTER" if _player.is_exposed_to_rain else "DRY"))
 	var anim_name: String = String(_player.get_current_animation_name())
 	var key_label: String = "YES" if GameState.has_quantum_key else "NO"
@@ -594,10 +787,11 @@ func _update_debug_hud() -> void:
 	var prompt_line: String = ("  |  Focus: %s" % _active_prompt_text) if not _active_prompt_text.is_empty() else ""
 	var event_line: String = ("\nLog: %s" % _last_event_log) if not _last_event_log.is_empty() else ""
 	_debug_label.text = (
-		"Sector: %s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Conv: %d  |  Mem: %d  Key: %s  Doc: %d  Truth: %s%s\n"
-		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [E] Interact  [F/LMB] Pulse  [Q] Ask  [B] Boss  [P] Proj  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector [F3] Debug%s"
+		"Sector: %s%s  |  Climate: %s  |  Anim: %s  |  HP: %.0f/%.0f  |  Env: %s  |  Conv: %d  |  Mem: %d  Key: %s  Doc: %d  Truth: %s%s\n"
+		+ "[A/D] Walk  [Shift] Run  [Space/W] Jump  [E] Interact  [F/LMB] Pulse  [Q] Ask  [B] Boss  [P] Proj  |  [1] Day [2] Night [3] Fim 3 [Tab] Sector [R] Re-seed [F3] Debug%s"
 	) % [
 		room_name,
+		seed_suffix,
 		_sector_parallax.current_climate_label,
 		anim_name,
 		_latest_hp,
