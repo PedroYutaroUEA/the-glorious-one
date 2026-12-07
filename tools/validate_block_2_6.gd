@@ -160,6 +160,34 @@ func _run_tests() -> void:
 	)
 	_check_passthrough_controls(core, "HostileCoreBox")
 
+	# Verify HostileDialogBox never pushes Player into walls or floor during ATTACK
+	var player_node: Player = main_node.get_node(^"Player") as Player
+	var prev_player_pos: Vector2 = player_node.global_position
+	var prev_core_pos: Vector2 = core.global_position
+
+	player_node.respawn_at(Vector2(39.0, 208.0))
+	core.global_position = Vector2(115.0, 194.0)
+	core._enter_state(HostileDialogBox.BossState.ATTACK)
+	core._attack_vector = Vector2(-220.0, 0.0)
+	for _i: int in range(30):
+		await tree.physics_frame
+	_assert(player_node.global_position.x >= 38.5, "HostileCoreBox horizontal charge does not push Player into left wall (x=%.2f)" % player_node.global_position.x)
+	_assert(player_node.health < 100.0, "HostileCoreBox horizontal charge deals contact damage without clipping")
+
+	player_node.respawn_at(Vector2(200.0, 208.0))
+	core.global_position = Vector2(200.0, 150.0)
+	core._enter_state(HostileDialogBox.BossState.ATTACK)
+	core._attack_vector = Vector2(0.0, 250.0)
+	for _i: int in range(30):
+		await tree.physics_frame
+	_assert(player_node.global_position.y <= 208.5, "HostileCoreBox downward slam does not push Player through floor (y=%.2f)" % player_node.global_position.y)
+	_assert(player_node.health < 100.0, "HostileCoreBox downward slam deals contact damage without clipping")
+
+	player_node.respawn_at(prev_player_pos)
+	core.global_position = prev_core_pos
+	core._enter_state(HostileDialogBox.BossState.HOVER_PATROL)
+	await tree.physics_frame
+
 	# Hit Core 4 times via pulse_cast receiver contract and verify all 3 crack stages
 	var origin: Vector2 = core.global_position + Vector2(-30.0, 0.0)
 	core.receive_correction_pulse(origin)

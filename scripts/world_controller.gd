@@ -18,6 +18,7 @@ const SCENE_WARNING_SIGN: PackedScene = preload("res://entities/interactables/wa
 const SCENE_FALSE_MEMORY: PackedScene = preload("res://entities/collectibles/false_memory.tscn")
 const SCENE_QUANTUM_KEY: PackedScene = preload("res://entities/collectibles/quantum_key.tscn")
 const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/data_document.tscn")
+const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curtain.tscn")
 
 @export var initial_room_id: StringName = &"sector_1"
 @export var transition_cooldown_sec: float = 0.22
@@ -35,6 +36,8 @@ const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/da
 @onready var _debug_canvas: CanvasLayer = $DebugCanvas
 @onready var _debug_label: Label = $DebugCanvas/DebugLabel
 
+var _transition_curtain: TransitionCurtain = null
+
 var _rooms: Dictionary = {}
 var _room_order: Array[StringName] = [&"sector_1", &"sector_2", &"sector_3"]
 var _active_room: BaseRoom = null
@@ -48,6 +51,12 @@ var _last_event_log: String = ""
 
 
 func _ready() -> void:
+	_transition_curtain = get_node_or_null(^"TransitionCurtain") as TransitionCurtain
+	if _transition_curtain == null:
+		_transition_curtain = SCENE_TRANSITION_CURTAIN.instantiate() as TransitionCurtain
+		_transition_curtain.name = "TransitionCurtain"
+		add_child(_transition_curtain)
+
 	_build_block2_mockup_rooms()
 	_register_rooms()
 
@@ -127,7 +136,7 @@ func spawn_test_projectile() -> void:
 
 
 func _jump_to_next_sector() -> void:
-	if _active_room == null or _camera.is_transitioning():
+	if _active_room == null or _camera.is_transitioning() or (_transition_curtain != null and _transition_curtain.is_active()):
 		return
 	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
@@ -225,6 +234,7 @@ func _build_block2_mockup_rooms() -> void:
 		_append_rect_cells(s2_cells, 0, 0, 2, 9)     # Left wall above doorway
 		_append_rect_cells(s2_cells, 79, 0, 2, 9)    # Right wall above doorway
 		_append_rect_cells(s2_cells, 0, 13, 24, 2)   # Floor left of water basin
+		_append_rect_cells(s2_cells, 24, 14, 10, 2)  # Submerged floor under water basin
 		_append_rect_cells(s2_cells, 34, 13, 47, 2)  # Floor right of water basin
 		_append_rect_cells(s2_cells, 42, 11, 9, 2)   # Raised ruined concrete mound
 		room_s2.paint_terrain_cells(s2_cells)
@@ -417,7 +427,7 @@ func _on_room_transition_triggered(
 	transition: RoomTransition,
 	player_body: Node2D
 ) -> void:
-	if _transition_cooldown > 0.0 or _camera.is_transitioning():
+	if _transition_cooldown > 0.0 or _camera.is_transitioning() or (_transition_curtain != null and _transition_curtain.is_active()):
 		return
 	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
@@ -434,6 +444,27 @@ func _on_room_transition_triggered(
 
 
 func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_camera: bool) -> void:
+	if instant_camera or _transition_curtain == null:
+		_commit_room_switch(target_room, player_global_pos, instant_camera)
+		return
+
+	var residual_vx: float = clampf(_player.velocity.x * 0.35, -45.0, 45.0)
+	_player.set_transition_frozen(true)
+	_transition_curtain.play_transition(
+		func() -> void:
+			_commit_room_switch(target_room, player_global_pos, true)
+			_player.velocity = Vector2(residual_vx, 0.0),
+		func() -> void:
+			_player.set_transition_frozen(false)
+			_transition_cooldown = transition_cooldown_sec
+	)
+
+
+func _commit_room_switch(
+	target_room: BaseRoom,
+	player_global_pos: Vector2,
+	instant_camera: bool
+) -> void:
 	if _active_room != null and _active_room != target_room:
 		_active_room.set_room_active(false)
 
@@ -444,12 +475,21 @@ func _enter_room(target_room: BaseRoom, player_global_pos: Vector2, instant_came
 	if not instant_camera:
 		_player.set_transition_frozen(true)
 
+	_camera.set_static_framing(_active_room.uses_static_camera())
+	if instant_camera:
+		_camera.request_instant_next_snap()
+	_sector_parallax.set_pending_foreground_profile(
+		_active_room.has_foreground,
+		_active_room.get_effective_fg_profile()
+	)
+
 	_sync_rain_exposure()
 	GameState.set_current_room(
 		_active_room.room_id,
 		_active_room.sector,
 		_active_room.get_world_bounds()
 	)
+	_sector_parallax.sync_to_camera()
 
 
 func _compute_transition_destination(
@@ -476,6 +516,8 @@ func _compute_transition_destination(
 
 
 func _on_camera_transition_finished(_new_bounds: Rect2) -> void:
+	if _transition_curtain != null and _transition_curtain.is_active():
+		return
 	_player.set_transition_frozen(false)
 
 

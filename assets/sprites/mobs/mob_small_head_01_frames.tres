@@ -1,6 +1,6 @@
-[gd_resource type="SpriteFrames" format=3]
+[gd_resource type="SpriteFrames" format=3 uid="uid://bu0butq8rljlq"]
 
-[ext_resource type="Texture2D" path="res://assets/sprites/mobs/mob_small_head_01.png" id="1_gfdj7"]
+[ext_resource type="Texture2D" uid="uid://lgy1uucbbthj" path="res://assets/sprites/mobs/mob_small_head_01.png" id="1_gfdj7"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_wcc26"]
 atlas = ExtResource("1_gfdj7")

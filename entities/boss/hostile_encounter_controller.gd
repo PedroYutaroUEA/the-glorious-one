@@ -162,4 +162,27 @@ func _compute_safe_spawn_pos(
 		target_x = clampf(player_pos.x - dir_x * horizontal_dist, room_left, room_right)
 
 	var target_y: float = clampf(player_pos.y + vertical_offset, room_top, room_bottom)
-	return Vector2(target_x, target_y)
+	var candidate: Vector2 = Vector2(target_x, target_y)
+	if is_inside_tree():
+		var space_state: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
+		if space_state != null:
+			var probe: RectangleShape2D = RectangleShape2D.new()
+			probe.size = Vector2(94.0, 38.0)
+			var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+			query.shape = probe
+			query.collision_mask = 1
+			for shift: Vector2 in [
+				Vector2.ZERO,
+				Vector2(-dir_x * 40.0, 0.0),
+				Vector2(-dir_x * 84.0, 0.0),
+				Vector2(0.0, -36.0),
+				Vector2(-dir_x * 56.0, -32.0),
+			]:
+				var probe_pos: Vector2 = Vector2(
+					clampf(candidate.x + shift.x, room_left, room_right),
+					clampf(candidate.y + shift.y, room_top, room_bottom)
+				)
+				query.transform = Transform2D(0.0, probe_pos)
+				if space_state.intersect_shape(query, 1).is_empty():
+					return probe_pos
+	return candidate

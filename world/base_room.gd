@@ -3,6 +3,13 @@ extends Node2D
 
 signal transition_triggered(from_room: BaseRoom, transition: RoomTransition, player_body: Node2D)
 
+enum FGProfile {
+	NONE,
+	FG_BOX,
+	FG_VERTICAL_SHAFT,
+	FG_HORIZONTAL_CORRIDOR,
+}
+
 const TILE_SOLID: Vector2i = Vector2i(0, 0)
 const TILE_WATER: Vector2i = Vector2i(1, 0)
 const TILE_BACKGROUND: Vector2i = Vector2i(2, 0)
@@ -12,6 +19,8 @@ const TILE_BACKGROUND: Vector2i = Vector2i(2, 0)
 @export var room_size: Vector2 = Vector2(1280.0, 720.0)
 @export var is_sheltered: bool = true
 @export var use_procedural_gen: bool = false
+@export var has_foreground: bool = false
+@export var fg_profile: FGProfile = FGProfile.NONE
 
 @onready var background_layer: TileMapLayer = $BackgroundLayer
 @onready var terrain_layer: TileMapLayer = $TerrainLayer
@@ -63,6 +72,16 @@ func get_world_bounds() -> Rect2:
 
 func get_room_seed() -> int:
 	return GameState.get_room_seed(room_id)
+
+
+func get_effective_fg_profile() -> FGProfile:
+	if not has_foreground:
+		return FGProfile.NONE
+	return fg_profile
+
+
+func uses_static_camera() -> bool:
+	return has_foreground and fg_profile == FGProfile.FG_BOX
 
 
 func get_spawn_position(spawn_name: StringName = &"default") -> Vector2:

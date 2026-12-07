@@ -10,9 +10,10 @@ script = ExtResource("1_sector_parallax")
 
 [node name="BGParallax" type="Parallax2D" parent="."]
 z_index = -30
-scroll_scale = Vector2(0.15, 0.15)
+scroll_scale = Vector2(0.15, 0)
 repeat_size = Vector2(432, 0)
-repeat_times = 2
+repeat_times = 4
+ignore_camera_scroll = true
 
 [node name="BGSprite" type="Sprite2D" parent="BGParallax"]
 texture = ExtResource("2_s1_bg")
@@ -20,9 +21,10 @@ centered = false
 
 [node name="MGParallax" type="Parallax2D" parent="."]
 z_index = -20
-scroll_scale = Vector2(0.45, 0.45)
+scroll_scale = Vector2(0.45, 0)
 repeat_size = Vector2(432, 0)
-repeat_times = 2
+repeat_times = 4
+ignore_camera_scroll = true
 
 [node name="MGSprite" type="Sprite2D" parent="MGParallax"]
 texture = ExtResource("3_s1_mg")
@@ -30,9 +32,9 @@ centered = false
 
 [node name="FGParallax" type="Parallax2D" parent="."]
 z_index = 20
-scroll_scale = Vector2(1.1, 1)
-repeat_size = Vector2(432, 0)
-repeat_times = 2
+scroll_scale = Vector2(1, 1)
+repeat_times = 1
+ignore_camera_scroll = true
 
 [node name="FGSprite" type="Sprite2D" parent="FGParallax"]
 texture = ExtResource("4_fg")

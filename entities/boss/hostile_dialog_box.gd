@@ -19,6 +19,7 @@ const TEX_CRACK_3: Texture2D = preload("res://assets/sprites/ui/box_boss_damaged
 
 const CORE_SIZE: Vector2 = Vector2(96.0, 40.0)
 const MINION_SIZE: Vector2 = Vector2(64.0, 28.0)
+const PLAYER_CLEARANCE_PX: float = 0.75
 
 @export var is_core: bool = true
 @export var max_hp: int = 4
@@ -54,6 +55,7 @@ var _crack_stage: int = 0
 
 func _ready() -> void:
 	add_to_group(&"hostile_ui")
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	# Layer 6 = Hostile_UI (32); collides with Layer 1 = World_Solid (1)
 	collision_layer = 32
 	collision_mask = 1
@@ -122,6 +124,8 @@ func _physics_process(delta: float) -> void:
 		_hit_flash_timer = maxf(_hit_flash_timer - delta, 0.0)
 		_visual_root.modulate = Color(1.4, 1.8, 2.0, 1.0) if _hit_flash_timer > 0.0 else Color.WHITE
 
+	_resolve_overlap_with_player()
+
 	_state_timer -= delta
 	match current_state:
 		BossState.SPAWN_IN:
@@ -146,15 +150,32 @@ func _physics_process(delta: float) -> void:
 		BossState.ATTACK:
 			velocity = _attack_vector
 			_check_active_damage_overlaps()
-			if _state_timer <= 0.0 or is_on_wall() or is_on_floor():
-				_enter_state(BossState.RECOVER)
 		BossState.RECOVER:
 			velocity = velocity.move_toward(Vector2.ZERO, 520.0 * delta)
 			if _state_timer <= 0.0:
 				_enter_state(BossState.HOVER_PATROL)
 
-	move_and_slide()
+	var move_result: Dictionary = _move_with_player_and_world_guard(delta)
 	_clamp_within_arena()
+	_resolve_overlap_with_player()
+
+	if current_state == BossState.ATTACK:
+		var hit_player: bool = bool(move_result.get("hit_player", false))
+		var hit_world: bool = bool(move_result.get("hit_world", false))
+		if hit_player:
+			_apply_attack_contact_damage_if_overlapping()
+			var rebound_dir: Vector2 = -_attack_vector.normalized()
+			if target_player != null and is_instance_valid(target_player):
+				var pl_center: Vector2 = _get_player_body_rect().get_center()
+				var away: Vector2 = (global_position - pl_center).normalized()
+				if not away.is_zero_approx():
+					rebound_dir = away
+			velocity = rebound_dir * 85.0
+			_enter_state(BossState.RECOVER)
+		elif _state_timer <= 0.0 or hit_world:
+			if hit_world and not _attack_vector.is_zero_approx():
+				velocity = -_attack_vector.normalized() * 55.0
+			_enter_state(BossState.RECOVER)
 
 
 func receive_correction_pulse(origin: Vector2) -> void:
@@ -228,17 +249,44 @@ func _step_hover_patrol(delta: float) -> void:
 		velocity = velocity.move_toward(Vector2.ZERO, 200.0 * delta)
 		return
 
-	var desired_dx: float = 68.0 if is_core else 52.0
+	var half: Vector2 = _box_size * 0.5
+	var min_safe_x: float = arena_bounds.position.x + half.x + 34.0
+	var max_safe_x: float = arena_bounds.end.x - half.x - 34.0
+	var min_safe_y: float = arena_bounds.position.y + half.y + 34.0
+	var max_safe_y: float = arena_bounds.end.y - half.y - 34.0
+
+	var desired_dx: float = 72.0 if is_core else 56.0
 	var side: float = 1.0 if global_position.x >= target_player.global_position.x else -1.0
-	var hover_y: float = target_player.global_position.y - (32.0 if is_core else 22.0)
+	var candidate_x: float = target_player.global_position.x + side * desired_dx
+	var opposite_x: float = target_player.global_position.x - side * desired_dx
+	if (candidate_x < min_safe_x or candidate_x > max_safe_x) and opposite_x >= min_safe_x and opposite_x <= max_safe_x:
+		side = -side
+
+	var hover_y: float = target_player.global_position.y - (40.0 if is_core else 32.0)
 	var target_pos: Vector2 = Vector2(
 		target_player.global_position.x + side * desired_dx,
 		hover_y + sin(_fx_clock * 3.0) * 6.0
 	)
-	target_pos.x = clampf(target_pos.x, arena_bounds.position.x + 56.0, arena_bounds.end.x - 56.0)
-	target_pos.y = clampf(target_pos.y, arena_bounds.position.y + 52.0, arena_bounds.end.y - 48.0)
+	if min_safe_x < max_safe_x:
+		target_pos.x = clampf(target_pos.x, min_safe_x, max_safe_x)
+	if min_safe_y < max_safe_y:
+		target_pos.y = clampf(target_pos.y, min_safe_y, max_safe_y)
 
-	var to_target: Vector2 = target_pos - global_position
+	# Keep sibling hostile UI boxes separated so they do not stack on a single corner.
+	var separation: Vector2 = Vector2.ZERO
+	if is_inside_tree():
+		for other_node: Node in get_tree().get_nodes_in_group(&"hostile_ui"):
+			var other_box: HostileDialogBox = other_node as HostileDialogBox
+			if other_box == null or other_box == self:
+				continue
+			var diff: Vector2 = global_position - other_box.global_position
+			var dist: float = diff.length()
+			if dist > 0.01 and dist < 64.0:
+				separation += diff.normalized() * ((64.0 - dist) * 1.4)
+			elif dist <= 0.01:
+				separation += Vector2(28.0 if is_core else -28.0, -24.0)
+
+	var to_target: Vector2 = (target_pos + separation) - global_position
 	var desired_vel: Vector2 = to_target.normalized() * patrol_speed if to_target.length() > 6.0 else Vector2.ZERO
 	velocity = velocity.move_toward(desired_vel, 260.0 * delta)
 
@@ -254,6 +302,166 @@ func _choose_attack_vector() -> void:
 	else:
 		var dir_x: float = 1.0 if delta_to_player.x >= 0.0 else -1.0
 		_attack_vector = Vector2(dir_x * charge_speed, 0.0)
+
+
+func _get_self_half_extents() -> Vector2:
+	if _body_shape != null and _body_shape.shape is RectangleShape2D:
+		return (_body_shape.shape as RectangleShape2D).size * 0.5
+	return (_box_size - Vector2(4.0, 4.0)) * 0.5
+
+
+func _get_self_body_rect(center_pos: Vector2) -> Rect2:
+	var half: Vector2 = _get_self_half_extents()
+	return Rect2(center_pos - half, half * 2.0)
+
+
+func _get_player_body_rect() -> Rect2:
+	if target_player == null or not is_instance_valid(target_player):
+		return Rect2()
+	var col_shape: CollisionShape2D = target_player.get_node_or_null(^"CollisionShape2D") as CollisionShape2D
+	if col_shape != null and col_shape.shape is RectangleShape2D:
+		var rect_size: Vector2 = (col_shape.shape as RectangleShape2D).size
+		var center: Vector2 = target_player.to_global(col_shape.position)
+		return Rect2(center - rect_size * 0.5, rect_size)
+	return Rect2(target_player.global_position + Vector2(-7.0, -24.0), Vector2(14.0, 24.0))
+
+
+func _get_safe_arena_rect() -> Rect2:
+	if arena_bounds.size.x <= 0.0 or arena_bounds.size.y <= 0.0:
+		return Rect2(-1e6, -1e6, 2e6, 2e6)
+	var half: Vector2 = _box_size * 0.5
+	var min_x: float = arena_bounds.position.x + half.x + 32.0
+	var max_x: float = arena_bounds.end.x - half.x - 32.0
+	var min_y: float = arena_bounds.position.y + half.y + 32.0
+	var max_y: float = arena_bounds.end.y - half.y - 32.0
+	if min_x >= max_x:
+		var cx: float = arena_bounds.get_center().x
+		min_x = cx
+		max_x = cx
+	if min_y >= max_y:
+		var cy: float = arena_bounds.get_center().y
+		min_y = cy
+		max_y = cy
+	return Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x, max_y - min_y))
+
+
+func _resolve_overlap_with_player() -> void:
+	if target_player == null or not is_instance_valid(target_player):
+		return
+	var box_r: Rect2 = _get_self_body_rect(global_position)
+	var pl_r: Rect2 = _get_player_body_rect()
+	if not box_r.intersects(pl_r):
+		return
+
+	# Push THIS dialog box away from Player (never push Player into walls/floors/ceilings).
+	var candidates: Array[Vector2] = [
+		Vector2((pl_r.position.x - PLAYER_CLEARANCE_PX) - box_r.end.x, 0.0),
+		Vector2((pl_r.end.x + PLAYER_CLEARANCE_PX) - box_r.position.x, 0.0),
+		Vector2(0.0, (pl_r.position.y - PLAYER_CLEARANCE_PX) - box_r.end.y),
+		Vector2(0.0, (pl_r.end.y + PLAYER_CLEARANCE_PX) - box_r.position.y),
+	]
+	candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		return a.length_squared() < b.length_squared()
+	)
+
+	var safe_rect: Rect2 = _get_safe_arena_rect()
+	for offset: Vector2 in candidates:
+		var dest: Vector2 = global_position + offset
+		if dest.x < safe_rect.position.x - 0.5 or dest.x > safe_rect.end.x + 0.5:
+			continue
+		if dest.y < safe_rect.position.y - 0.5 or dest.y > safe_rect.end.y + 0.5:
+			continue
+		if not test_move(global_transform, offset):
+			global_position = dest
+			return
+	for offset: Vector2 in candidates:
+		if not test_move(global_transform, offset):
+			global_position += offset
+			return
+
+
+func _move_with_player_and_world_guard(delta: float) -> Dictionary:
+	var motion: Vector2 = velocity * delta
+	var safe_rect: Rect2 = _get_safe_arena_rect()
+	var has_player: bool = (target_player != null and is_instance_valid(target_player))
+	var pl_r: Rect2 = _get_player_body_rect() if has_player else Rect2()
+
+	var hit_player: bool = false
+	var hit_world: bool = false
+
+	# --- Step X ---
+	var dx: float = clampf(global_position.x + motion.x, safe_rect.position.x, safe_rect.end.x) - global_position.x
+	if has_player and not is_zero_approx(dx):
+		var box_r_x: Rect2 = _get_self_body_rect(global_position)
+		var y_overlaps: bool = (box_r_x.end.y > pl_r.position.y + 0.25) and (box_r_x.position.y < pl_r.end.y - 0.25)
+		if y_overlaps:
+			if dx > 0.0 and box_r_x.end.x <= pl_r.position.x + 1.5:
+				var max_dx: float = maxf(0.0, (pl_r.position.x - PLAYER_CLEARANCE_PX) - box_r_x.end.x)
+				if dx > max_dx:
+					dx = max_dx
+					hit_player = true
+			elif dx < 0.0 and box_r_x.position.x >= pl_r.end.x - 1.5:
+				var min_dx: float = minf(0.0, (pl_r.end.x + PLAYER_CLEARANCE_PX) - box_r_x.position.x)
+				if dx < min_dx:
+					dx = min_dx
+					hit_player = true
+			elif box_r_x.intersects(pl_r):
+				var toward_player_x: float = pl_r.get_center().x - box_r_x.get_center().x
+				if dx * toward_player_x > 0.0:
+					dx = 0.0
+					hit_player = true
+
+	if not is_zero_approx(dx):
+		var col_x: KinematicCollision2D = move_and_collide(Vector2(dx, 0.0))
+		if col_x != null:
+			hit_world = true
+			velocity.x = 0.0
+
+	# --- Step Y ---
+	var dy: float = clampf(global_position.y + motion.y, safe_rect.position.y, safe_rect.end.y) - global_position.y
+	if has_player and not is_zero_approx(dy):
+		var box_r_y: Rect2 = _get_self_body_rect(global_position)
+		var x_overlaps: bool = (box_r_y.end.x > pl_r.position.x + 0.25) and (box_r_y.position.x < pl_r.end.x - 0.25)
+		if x_overlaps:
+			if dy > 0.0 and box_r_y.end.y <= pl_r.position.y + 1.5:
+				var max_dy: float = maxf(0.0, (pl_r.position.y - PLAYER_CLEARANCE_PX) - box_r_y.end.y)
+				if dy > max_dy:
+					dy = max_dy
+					hit_player = true
+			elif dy < 0.0 and box_r_y.position.y >= pl_r.end.y - 1.5:
+				var min_dy: float = minf(0.0, (pl_r.end.y + PLAYER_CLEARANCE_PX) - box_r_y.position.y)
+				if dy < min_dy:
+					dy = min_dy
+					hit_player = true
+			elif box_r_y.intersects(pl_r):
+				var toward_player_y: float = pl_r.get_center().y - box_r_y.get_center().y
+				if dy * toward_player_y > 0.0:
+					dy = 0.0
+					hit_player = true
+
+	if not is_zero_approx(dy):
+		var col_y: KinematicCollision2D = move_and_collide(Vector2(0.0, dy))
+		if col_y != null:
+			hit_world = true
+			velocity.y = 0.0
+
+	return {
+		"hit_player": hit_player,
+		"hit_world": hit_world,
+	}
+
+
+func _apply_attack_contact_damage_if_overlapping() -> void:
+	if current_state != BossState.ATTACK or _is_destroyed:
+		return
+	if target_player == null or not is_instance_valid(target_player):
+		return
+	var dmg_size: Vector2 = _box_size + Vector2(2.0, 2.0)
+	if _damage_shape != null and _damage_shape.shape is RectangleShape2D:
+		dmg_size = (_damage_shape.shape as RectangleShape2D).size
+	var dmg_rect: Rect2 = Rect2(global_position - dmg_size * 0.5, dmg_size)
+	if dmg_rect.intersects(_get_player_body_rect()):
+		_on_damage_hitbox_body_entered(target_player)
 
 
 func _set_damage_hitbox_active(active: bool) -> void:
@@ -310,15 +518,17 @@ func _sync_damage_visuals() -> void:
 func _clamp_within_arena() -> void:
 	if arena_bounds.size.x <= 0.0 or arena_bounds.size.y <= 0.0:
 		return
-	var margin_x: float = _box_size.x * 0.5 + 32.0
-	var min_x: float = arena_bounds.position.x + margin_x
-	var max_x: float = arena_bounds.end.x - margin_x
-	var min_y: float = arena_bounds.position.y + _box_size.y * 0.5 + 32.0
-	var max_y: float = arena_bounds.end.y - _box_size.y * 0.5 - 32.0
-	if min_x < max_x:
-		global_position.x = clampf(global_position.x, min_x, max_x)
-	if min_y < max_y:
-		global_position.y = clampf(global_position.y, min_y, max_y)
+	var safe_rect: Rect2 = _get_safe_arena_rect()
+	var clamped: Vector2 = Vector2(
+		clampf(global_position.x, safe_rect.position.x, safe_rect.end.x),
+		clampf(global_position.y, safe_rect.position.y, safe_rect.end.y)
+	)
+	if clamped.is_equal_approx(global_position):
+		return
+	if target_player != null and is_instance_valid(target_player):
+		if _get_self_body_rect(clamped).intersects(_get_player_body_rect()):
+			return
+	global_position = clamped
 
 
 func _spawn_shatter_particles() -> void:
