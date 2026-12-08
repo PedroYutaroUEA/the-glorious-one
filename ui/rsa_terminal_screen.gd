@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal terminal_opened(is_decrypted: bool)
 signal terminal_closed(was_decrypted: bool)
+signal confront_guide_chosen()
 
 const COL_TEXT_GREEN: Color = Color("#58F287")
 const COL_HEADER: Color = Color("#E6F5EC")
@@ -21,6 +22,7 @@ const PRIMARY_DOI: String = "10.48550/arXiv.2026.ALPHA5-MEOWL"
 @onready var _doi_label: Label = $Root/PanelRoot/DossierContainer/DoiLabel
 @onready var _agi_log_label: Label = $Root/PanelRoot/DossierContainer/AgiLogLabel
 @onready var _footer_alert: Label = $Root/PanelRoot/FooterAlert
+@onready var _confront_button: Button = $Root/PanelRoot/ConfrontButton
 @onready var _close_button: Button = $Root/PanelRoot/CloseButton
 
 var _is_open: bool = false
@@ -34,6 +36,9 @@ var _opened_frame: int = -1
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	_confront_button.visible = false
+	_confront_button.focus_mode = Control.FOCUS_NONE
+	_confront_button.pressed.connect(confront_guide)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(close_terminal)
 	GameState.rsa_terminal_interacted.connect(_on_rsa_terminal_interacted)
@@ -77,6 +82,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if is_showing_dossier() and _confront_button.visible and key_event.keycode == KEY_C:
+		confront_guide()
+		get_viewport().set_input_as_handled()
+		return
+
 	if key_event.keycode == KEY_ESCAPE or event.is_action_pressed(&"interact"):
 		close_terminal()
 		get_viewport().set_input_as_handled()
@@ -92,6 +102,19 @@ func is_showing_dossier() -> bool:
 
 func is_showing_locked() -> bool:
 	return _is_open and not _is_decrypted_view
+
+
+func can_confront_guide() -> bool:
+	return (
+		_is_open
+		and _is_decrypted_view
+		and not _is_decrypting_anim
+		and _confront_button.visible
+		and GameState.truth_discovered
+		and GameState.active_ending == GameState.EndingType.NONE
+		and not GuideManager.is_terminated
+		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
+	)
 
 
 func has_played_decrypt_anim() -> bool:
@@ -112,24 +135,29 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 	get_tree().paused = true
 	get_viewport().gui_release_focus()
 
-	var decrypted_ok: bool = (state == &"decrypted") or has_key
+	var has_doi_doc: bool = GameState.get_collected_document_count() > 0
+	var decrypted_ok: bool = (state == &"decrypted") or (has_key and has_doi_doc)
 	_is_decrypted_view = decrypted_ok
 
 	if not decrypted_ok:
 		_is_decrypting_anim = false
+		_confront_button.visible = false
+		var key_tag: String = "[VALIDADA]" if has_key else "[AUSENTE]"
+		var doc_tag: String = "[ANEXADO]" if has_doi_doc else "[AUSENTE]"
 		_header_label.text = "TERMINAL RSA-4096 // ACESSO RESTRITO"
-		_status_label.text = "CHAVE QUÂNTICA: [AUSENTE]"
+		_status_label.text = "CHAVE QUÂNTICA: %s  |  PENDRIVE DOI: %s" % [key_tag, doc_tag]
 		_status_label.add_theme_color_override(&"font_color", COL_ALERT)
 		_locked_container.visible = true
 		_decrypt_container.visible = false
 		_dossier_container.visible = false
 		_locked_body.text = (
-			"CRIPTOGRAFIA ATIVA — VALIDAÇÃO DE CHAVE FALHOU.\n\n"
-			+ "Este terminal contém registros brutos de Alpha-5 fora do controle\n"
-			+ "do GUIA_OS. Localize a Chave Quântica fora da rota autorizada\n"
-			+ "(plataformas elevadas no Setor 2) e retorne para decriptar."
-		)
-		_footer_alert.text = "STATUS: BLOQUEADO — RETORNE COM A CHAVE QUÂNTICA."
+			"CRIPTOGRAFIA ATIVA — CREDENCIAIS INCOMPLETAS.\n\n"
+			+ "Para decodificar os registros brutos fora do controle do GUIA_OS,\n"
+			+ "são exigidos os dois artefatos únicos no seu inventário:\n"
+			+ "  • Chave Quântica %s — Labirinto das Ruínas Subterrâneas\n"
+			+ "  • Pendrive DOI Principal %s — Galeria de Drenagem Alagada"
+		) % [key_tag, doc_tag]
+		_footer_alert.text = "STATUS: BLOQUEADO — COMPLETE AS CREDENCIAIS E RETORNE."
 		_close_button.text = "[ESC / E] FECHAR TERMINAL"
 	else:
 		_header_label.text = "TERMINAL RSA-4096 // DOSSIÊ ALPHA-5 DECRIPTADO"
@@ -141,10 +169,12 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 			_played_decrypt_once = true
 			_is_decrypting_anim = true
 			_decrypt_elapsed = 0.0
+			_confront_button.visible = false
 			_locked_container.visible = false
 			_decrypt_container.visible = true
 			_dossier_container.visible = false
 			_footer_alert.text = "DECRIPTANDO REGISTRO... [ESPAÇO] ACELERAR"
+			_close_button.text = "[ESC / E] RECUAR"
 		else:
 			_finish_decrypt_animation()
 
@@ -158,19 +188,34 @@ func close_terminal() -> void:
 	var was_decrypted: bool = _is_decrypted_view
 	_is_open = false
 	_is_decrypting_anim = false
+	_confront_button.visible = false
 	visible = false
 	get_viewport().gui_release_focus()
 	get_tree().paused = false
 	terminal_closed.emit(was_decrypted)
 
+
+func confront_guide() -> bool:
+	if not _is_open or not _is_decrypted_view:
+		return false
 	if (
-		was_decrypted
-		and GameState.truth_discovered
-		and GameState.active_ending == GameState.EndingType.NONE
-		and not GuideManager.is_terminated
-		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
+		not GameState.truth_discovered
+		or GameState.active_ending != GameState.EndingType.NONE
+		or GuideManager.is_terminated
+		or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
 	):
-		GuideManager.call_deferred(&"trigger_hostile_mode", Vector2.ZERO)
+		return false
+
+	_is_open = false
+	_is_decrypting_anim = false
+	_confront_button.visible = false
+	visible = false
+	get_viewport().gui_release_focus()
+	get_tree().paused = false
+	confront_guide_chosen.emit()
+	terminal_closed.emit(true)
+	GuideManager.call_deferred(&"trigger_hostile_mode", Vector2.ZERO)
+	return true
 
 
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, has_key: bool) -> void:
@@ -188,9 +233,11 @@ func _finish_decrypt_animation() -> void:
 		and not GuideManager.is_terminated
 		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
 	):
-		_footer_alert.text = "ALERTA: GUIA_OS DETECTOU QUEBRA RSA — CONTENÇÃO IMINENTE AO FECHAR."
-		_close_button.text = "[ESC / E] ENCERRAR LEITURA"
+		_confront_button.visible = true
+		_footer_alert.text = "ESCOLHA: [C] RECUSAR DIRETIVA (CONFRONTAR) OU [ESC/E] RECUAR."
+		_close_button.text = "[ESC / E] RECUAR"
 	else:
+		_confront_button.visible = false
 		_footer_alert.text = "REGISTRO PRESERVADO EM MEMÓRIA LOCAL."
 		_close_button.text = "[ESC / E] FECHAR TERMINAL"
 

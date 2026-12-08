@@ -18,15 +18,16 @@ func get_memory_id() -> StringName:
 
 
 func get_interaction_prompt() -> String:
-	return "[E] Coletar Memória Falsa"
+	return "[E] Coletar Fragmento de Memória"
 
 
 func _is_already_collected() -> bool:
-	return GameState.is_false_memory_collected(get_memory_id())
+	var resolved_memory_id: StringName = get_memory_id()
+	return GameState.is_false_memory_collected(resolved_memory_id) or GameState.is_item_dropped_in_world(resolved_memory_id)
 
 
 func _perform_collect(_actor: Node2D) -> void:
 	var resolved_memory_id: StringName = get_memory_id()
-	GameState.collect_false_memory(resolved_memory_id)
+	GameState.collect_false_memory(resolved_memory_id, memory_text)
 	GuideManager.push_message(memory_text, GuideManager.MessageType.DIALOG, 4.0)
 	print("[FalseMemory] Collected: ", resolved_memory_id, " | Total: ", GameState.collected_memories.size(), " -> ", memory_text)

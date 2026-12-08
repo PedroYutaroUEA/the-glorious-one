@@ -42,6 +42,14 @@ position = Vector2(0, -14)
 sprite_frames = ExtResource("4_sparks_frames")
 animation = &"sparks"
 
+[node name="HeldItemPivot" type="Node2D" parent="."]
+position = Vector2(10, -34)
+z_index = 5
+
+[node name="HeldItemSprite" type="Sprite2D" parent="HeldItemPivot"]
+visible = false
+texture_filter = 1
+
 [node name="RoofCheckRay" type="RayCast2D" parent="."]
 position = Vector2(0, -18)
 target_position = Vector2(0, -240)

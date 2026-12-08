@@ -19,6 +19,7 @@ var _rsa_screen: RSATerminalScreen = null
 var _ending_three: EndingThreeScreen = null
 var _ending_screen: EndingScreen = null
 var _transition_curtain: TransitionCurtain = null
+var _relic_inspect: RelicInspectScreen = null
 
 
 func _ready() -> void:
@@ -45,15 +46,19 @@ func bind_modal_blockers(
 	rsa_screen: RSATerminalScreen,
 	ending_three: EndingThreeScreen,
 	ending_screen: EndingScreen,
-	curtain: TransitionCurtain
+	curtain: TransitionCurtain,
+	relic_inspect: RelicInspectScreen = null
 ) -> void:
 	_rsa_screen = rsa_screen
 	_ending_three = ending_three
 	_ending_screen = ending_screen
 	_transition_curtain = curtain
+	_relic_inspect = relic_inspect
 
 
 func is_escape_blocked() -> bool:
+	if _relic_inspect != null and is_instance_valid(_relic_inspect) and _relic_inspect.is_inspect_open():
+		return true
 	if _rsa_screen != null and is_instance_valid(_rsa_screen) and _rsa_screen.is_terminal_open():
 		return true
 	if _ending_three != null and is_instance_valid(_ending_three) and _ending_three.visible:

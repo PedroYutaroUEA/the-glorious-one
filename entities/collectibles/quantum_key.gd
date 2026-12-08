@@ -17,10 +17,10 @@ func get_interaction_prompt() -> String:
 
 
 func _is_already_collected() -> bool:
-	return GameState.has_quantum_key
+	return GameState.has_quantum_key or GameState.has_dropped_quantum_key()
 
 
 func _perform_collect(_actor: Node2D) -> void:
-	GameState.acquire_quantum_key()
+	GameState.acquire_quantum_key(get_persistent_id())
 	GuideManager.push_warning(pickup_warning_text, 3.5)
 	print("[QuantumKey] Acquired: ", get_persistent_id())

@@ -145,7 +145,7 @@ offset_bottom = 302.0
 focus_mode = 0
 theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
 theme_override_font_sizes/font_size = 16
-text = "Debug Overlay [F3] ativo ao iniciar"
+text = "Telemetria [F3] ativa ao iniciar"
 
 [node name="BackButton" type="Button" parent="PanelRoot"]
 layout_mode = 0

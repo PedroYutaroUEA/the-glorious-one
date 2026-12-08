@@ -21,6 +21,7 @@ const TILE_BACKGROUND: Vector2i = Vector2i(2, 0)
 @export var use_procedural_gen: bool = false
 @export var has_foreground: bool = false
 @export var fg_profile: FGProfile = FGProfile.NONE
+@export var bg_variant_override: int = -1
 
 @onready var background_layer: TileMapLayer = $BackgroundLayer
 @onready var terrain_layer: TileMapLayer = $TerrainLayer
@@ -99,6 +100,17 @@ func set_room_active(active: bool) -> void:
 	entities_container.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
 
 
+func set_spawn_point(spawn_name: StringName, local_pos: Vector2) -> Marker2D:
+	var marker_name: String = String(spawn_name)
+	var marker: Marker2D = spawn_points_container.get_node_or_null(NodePath(marker_name)) as Marker2D
+	if marker == null:
+		marker = Marker2D.new()
+		marker.name = marker_name
+		spawn_points_container.add_child(marker)
+	marker.position = local_pos
+	return marker
+
+
 func configure_edge_transition(
 	edge_name: StringName,
 	target_room: StringName,
@@ -114,6 +126,45 @@ func configure_edge_transition(
 	transition.exit_direction = exit_dir
 	transition.entry_inset_px = entry_inset_px
 	transition.set_enabled(target_room != &"")
+
+
+func configure_custom_transition(
+	transition_name: StringName,
+	local_pos: Vector2,
+	shape_size: Vector2,
+	target_room: StringName,
+	exit_dir: Vector2,
+	target_spawn: StringName = &"",
+	entry_inset_px: float = 20.0
+) -> RoomTransition:
+	var t_name: String = String(transition_name)
+	var transition: RoomTransition = transitions_container.get_node_or_null(NodePath(t_name)) as RoomTransition
+	if transition == null:
+		transition = RoomTransition.new()
+		transition.name = t_name
+		var col_shape: CollisionShape2D = CollisionShape2D.new()
+		col_shape.name = "CollisionShape2D"
+		var rect_shape: RectangleShape2D = RectangleShape2D.new()
+		rect_shape.size = shape_size
+		col_shape.shape = rect_shape
+		transition.add_child(col_shape)
+		transitions_container.add_child(transition)
+	else:
+		var existing_shape: CollisionShape2D = transition.get_node_or_null(^"CollisionShape2D") as CollisionShape2D
+		if existing_shape != null:
+			var rect_dup: RectangleShape2D = RectangleShape2D.new()
+			rect_dup.size = shape_size
+			existing_shape.shape = rect_dup
+
+	transition.position = local_pos
+	transition.target_room_id = target_room
+	transition.target_spawn_id = target_spawn
+	transition.exit_direction = exit_dir
+	transition.entry_inset_px = entry_inset_px
+	if not transition.triggered.is_connected(_on_transition_triggered):
+		transition.triggered.connect(_on_transition_triggered)
+	transition.set_enabled(target_room != &"")
+	return transition
 
 
 func set_terrain_tileset(tileset: TileSet) -> void:

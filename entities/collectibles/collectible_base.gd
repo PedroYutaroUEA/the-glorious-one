@@ -3,6 +3,7 @@ extends InteractableBase
 
 signal collected(collectible_id: StringName)
 
+var is_dropped_instance: bool = false
 var _is_collected: bool = false
 
 
@@ -12,6 +13,8 @@ func _ready() -> void:
 
 
 func _restore_persistent_state() -> void:
+	if is_dropped_instance:
+		return
 	if _is_already_collected():
 		_is_collected = true
 		interaction_enabled = false

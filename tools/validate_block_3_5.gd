@@ -172,36 +172,37 @@ func _test_full_save_load_roundtrip() -> void:
 	_assert((main1.get_node(^"PlayerHUD") as CanvasLayer).layer == 9, "CanvasLayer PlayerHUD == 9")
 	_assert((main1.get_node(^"GuideHUD") as CanvasLayer).layer == 10, "CanvasLayer GuideHUD == 10")
 	_assert((main1.get_node(^"TransitionCurtain") as CanvasLayer).layer == 12, "CanvasLayer TransitionCurtain == 12")
+	_assert((main1.get_node(^"RelicInspectScreen") as CanvasLayer).layer == 14, "CanvasLayer RelicInspectScreen == 14")
 	_assert((main1.get_node(^"RSATerminalScreen") as CanvasLayer).layer == 15, "CanvasLayer RSATerminalScreen == 15")
 	_assert((main1.get_node(^"EndingThreeScreen") as CanvasLayer).layer == 20, "CanvasLayer EndingThreeScreen == 20")
 	_assert((main1.get_node(^"EndingScreen") as CanvasLayer).layer == 20, "CanvasLayer EndingScreen == 20")
 	_assert((main1.get_node(^"PauseMenu") as CanvasLayer).layer == 25, "CanvasLayer PauseMenu == 25")
 	_assert((main1.get_node(^"DebugCanvas") as CanvasLayer).layer == 30, "CanvasLayer DebugCanvas == 30")
 
-	# Move to proc_cave and test [R] dev-mode guard
-	var proc_cave: BaseRoom = main1._rooms.get(&"proc_cave", null) as BaseRoom
+	# Move to s1_cave and test [R] dev-mode guard
+	var proc_cave: BaseRoom = main1._rooms.get(&"s1_cave", null) as BaseRoom
 	main1._enter_room(proc_cave, proc_cave.get_spawn_position(&"default"), true, true)
 	await get_tree().process_frame
 
-	var seed_before_blocked_r: int = GameState.get_room_seed(&"proc_cave")
+	var seed_before_blocked_r: int = GameState.get_room_seed(&"s1_cave")
 	_assert(not main1.dev_mode_enabled, "WorldController dev_mode_enabled defaults to false")
 	main1._unhandled_input(_make_key_event(KEY_R))
 	await get_tree().process_frame
-	_assert(GameState.get_room_seed(&"proc_cave") == seed_before_blocked_r, "KEY_R ignored when dev_mode_enabled == false")
+	_assert(GameState.get_room_seed(&"s1_cave") == seed_before_blocked_r, "KEY_R ignored when dev_mode_enabled == false")
 
 	# Enable dev_mode_enabled and trigger [R] re-seed
 	main1.dev_mode_enabled = true
 	main1._unhandled_input(_make_key_event(KEY_R))
 	await get_tree().process_frame
-	var reseeded_cave_seed: int = GameState.get_room_seed(&"proc_cave")
-	_assert(reseeded_cave_seed != seed_before_blocked_r, "KEY_R re-seeds proc_cave when dev_mode_enabled == true")
+	var reseeded_cave_seed: int = GameState.get_room_seed(&"s1_cave")
+	_assert(reseeded_cave_seed != seed_before_blocked_r, "KEY_R re-seeds s1_cave when dev_mode_enabled == true")
 	var cave_cells_before: Array[Vector2i] = proc_cave.terrain_layer.get_used_cells()
 	cave_cells_before.sort()
 
 	# Mutate GameState, TimeManager, GuideManager
 	GameState.acquire_quantum_key()
 	GameState.collect_false_memory(&"mem_s1_capsule")
-	GameState.collect_document(&"doc_s3_doi_log", "Pendrive #01", "10.48550/arXiv.2026.ALPHA5-DOC01")
+	GameState.collect_document(&"doc_s2_depths_doi", "Pendrive DOI", "10.48550/arXiv.2026.ALPHA5-DOC01")
 	GameState.set_mechanism_state(&"s1_exit_lever", true)
 	GameState.mark_door_opened(&"s1_exit_door")
 	GameState.set_terminal_state(&"s3_rsa_terminal", &"decrypted")
@@ -211,8 +212,8 @@ func _test_full_save_load_roundtrip() -> void:
 	TimeManager.restore_state(3, TimeManager.Phase.NIGHT, 135.0)
 	GuideManager.restore_state(false, GuideManager.GuideMode.INTERFERENCE, 54.0)
 
-	# Trigger room transition autosave back to proc_cave via TransitionCurtain
-	var room_s2: BaseRoom = main1._rooms.get(&"sector_2", null) as BaseRoom
+	# Trigger room transition autosave back to s1_cave via TransitionCurtain
+	var room_s2: BaseRoom = main1._rooms.get(&"s2_surface_west", null) as BaseRoom
 	main1._enter_room(room_s2, room_s2.get_spawn_position(&"default"), true, true)
 	await get_tree().process_frame
 	var captured_integrity_at_save: Array[float] = [-1.0]
@@ -265,35 +266,34 @@ func _test_full_save_load_roundtrip() -> void:
 
 	# Verify normalized StringName lookups and exact restored state
 	_assert(GameState.world_seed == GameState.DEFAULT_WORLD_SEED, "Restored world_seed == DEFAULT_WORLD_SEED")
-	_assert(GameState.get_room_seed(&"proc_cave") == reseeded_cave_seed, "Restored [R] re-seeded proc_cave room_seed")
-	_assert(GameState.current_room_id == &"proc_cave", "Restored current_room_id == proc_cave")
+	_assert(GameState.get_room_seed(&"s1_cave") == reseeded_cave_seed, "Restored [R] re-seeded s1_cave room_seed")
+	_assert(GameState.current_room_id == &"s1_cave", "Restored current_room_id == s1_cave")
 	_assert(TimeManager.day_count == 3 and TimeManager.current_phase == TimeManager.Phase.NIGHT, "Restored TimeManager Day 3 NIGHT")
 	_assert(TimeManager.is_raining, "Restored night rain state")
 	_assert(GuideManager.current_mode == GuideManager.GuideMode.INTERFERENCE, "Restored GuideMode.INTERFERENCE")
 	_assert(GuideManager.signal_integrity >= 44.0 and GuideManager.signal_integrity <= 71.0, "Restored GuideManager signal_integrity within INTERFERENCE band (%.1f)" % GuideManager.signal_integrity)
 	_assert(GameState.has_quantum_key and GameState.truth_discovered, "Restored has_quantum_key & truth_discovered")
 	_assert(GameState.is_false_memory_collected(&"mem_s1_capsule"), "StringName lookup works for collected_memories")
-	_assert(GameState.is_document_collected(&"doc_s3_doi_log"), "StringName lookup works for collected_documents")
+	_assert(GameState.is_document_collected(&"doc_s2_depths_doi"), "StringName lookup works for collected_documents")
 	_assert(GameState.is_door_opened(&"s1_exit_door"), "StringName lookup works for opened_doors")
 	_assert(GameState.is_mechanism_active(&"s1_exit_lever"), "StringName lookup works for mechanism_states")
 	_assert(GameState.get_terminal_state(&"s3_rsa_terminal") == &"decrypted", "StringName lookup & value work for terminal_states")
 	_assert(GameState.is_warning_sign_triggered(&"s2_forbidden_sign"), "StringName lookup works for triggered_signs")
 
 	# Verify exact procedural TileMapLayer reconstruction from reseeded room_seed
-	var proc_cave2: BaseRoom = main2._rooms.get(&"proc_cave", null) as BaseRoom
+	var proc_cave2: BaseRoom = main2._rooms.get(&"s1_cave", null) as BaseRoom
 	var cave_cells_after: Array[Vector2i] = proc_cave2.terrain_layer.get_used_cells()
 	cave_cells_after.sort()
-	_assert(cave_cells_after == cave_cells_before, "proc_cave TileMapLayer reconstructed identically from saved room_seed")
+	_assert(cave_cells_after == cave_cells_before, "s1_cave TileMapLayer reconstructed identically from saved room_seed")
 
 	# Verify physical entity auto-despawn & restoration (Armadilha #1 check)
-	var room_s1_2: BaseRoom = main2._rooms.get(&"sector_1", null) as BaseRoom
-	var room_s2_2: BaseRoom = main2._rooms.get(&"sector_2", null) as BaseRoom
-	var room_s3_2: BaseRoom = main2._rooms.get(&"sector_3", null) as BaseRoom
-	var room_ruins_2: BaseRoom = main2._rooms.get(&"proc_ruins", null) as BaseRoom
+	var room_s1_2: BaseRoom = main2._rooms.get(&"s1_capsule", null) as BaseRoom
+	var room_s3_2: BaseRoom = main2._rooms.get(&"s3_bunker_vault", null) as BaseRoom
+	var room_ruins_2: BaseRoom = main2._rooms.get(&"s2_ruins_detour", null) as BaseRoom
+	var room_depths_2: BaseRoom = main2._rooms.get(&"s2_ruins_depths", null) as BaseRoom
 	_assert(room_s1_2.entities_container.get_node_or_null(^"FalseMemoryS1") == null, "Collected FalseMemoryS1 auto-despawned on Continue")
-	_assert(room_s2_2.entities_container.get_node_or_null(^"QuantumKey") == null, "Collected Sector 2 QuantumKey auto-despawned on Continue")
-	_assert(room_s3_2.entities_container.get_node_or_null(^"BunkerDocument") == null, "Collected BunkerDocument auto-despawned on Continue")
-	_assert(room_ruins_2.entities_container.get_node_or_null(^"ProcQuantumKey") == null, "Procedural QuantumKey auto-despawned when has_quantum_key=true")
+	_assert(room_depths_2.entities_container.get_node_or_null(^"DepthsDoiDocument") == null, "Collected DepthsDoiDocument auto-despawned on Continue")
+	_assert(room_ruins_2.entities_container.get_node_or_null(^"RuinsQuantumKey") == null, "Procedural QuantumKey auto-despawned when has_quantum_key=true")
 
 	var door_s1_2: BulkheadDoor = room_s1_2.entities_container.get_node_or_null(^"ExitBulkhead") as BulkheadDoor
 	var term_s3_2: RSATerminal = room_s3_2.entities_container.get_node_or_null(^"RSATerminal") as RSATerminal
@@ -313,29 +313,37 @@ func _test_sector_pause_return_full_state_roundtrip() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	# 1. Enter sector_2, convert two mobs, set custom player position/facing/HP/stamina
-	var room_s2_a: BaseRoom = main_a._rooms.get(&"sector_2", null) as BaseRoom
+	# 1. Enter s2_surface_west, convert two mobs (1 Small + 1 Medium), set custom player state
+	var room_s2_a: BaseRoom = main_a._rooms.get(&"s2_surface_west", null) as BaseRoom
 	main_a._enter_room(room_s2_a, room_s2_a.get_spawn_position(&"default"), true, false)
 	await get_tree().process_frame
 
-	var mob_small_a: MobSmall = room_s2_a.entities_container.get_node(^"MobSmallLeft") as MobSmall
-	var mob_med_a: MobMedium = room_s2_a.entities_container.get_node(^"MobMediumMelee") as MobMedium
+	var mob_small_a: MobSmall = null
+	var mob_med_a: MobMedium = null
+	for child: Node in room_s2_a.entities_container.get_children():
+		if mob_small_a == null and child is MobSmall:
+			mob_small_a = child as MobSmall
+		elif mob_med_a == null and child is MobMedium:
+			mob_med_a = child as MobMedium
+	_assert(mob_small_a != null and mob_med_a != null, "s2_surface_west spawned both MobSmall and MobMedium")
+	var mob_small_name: StringName = mob_small_a.name
+	var mob_med_name: StringName = mob_med_a.name
 	mob_small_a.receive_correction_pulse(mob_small_a.global_position + Vector2(-12.0, 0.0))
 	mob_med_a.receive_correction_pulse(mob_med_a.global_position + Vector2(12.0, 0.0))
-	_assert(GameState.mobs_converted == 2, "Converted 2 mobs in sector_2 (count=2)")
+	_assert(GameState.mobs_converted == 2, "Converted 2 mobs in s2_surface_west (count=2)")
 
 	# Ask Guide a hard question so GuideDirector advances state
 	var guide_dir_a: GuideDirector = main_a.get_node(^"GuideDirector") as GuideDirector
 	guide_dir_a.ask_next_hard_question()
 	var saved_q_idx: int = int(guide_dir_a.export_state()["question_cycle_index"])
 
-	# 2. Enter sector_3 (exact player pos mid-bunker, facing left, partial HP & stamina)
-	var room_s3_a: BaseRoom = main_a._rooms.get(&"sector_3", null) as BaseRoom
+	# 2. Enter s3_bunker_vault (exact player pos mid-bunker, facing left, partial HP & stamina)
+	var room_s3_a: BaseRoom = main_a._rooms.get(&"s3_bunker_vault", null) as BaseRoom
 	main_a._enter_room(room_s3_a, room_s3_a.get_spawn_position(&"default"), true, false)
 	await get_tree().process_frame
 
 	var player_a: Player = main_a.get_node(^"Player") as Player
-	var custom_pos: Vector2 = Vector2(2388.0, 208.0) # Near TrackingSentryCeiling inside sector_3
+	var custom_pos: Vector2 = room_s3_a.global_position + Vector2(660.0, 208.0) # Near TrackingSentryCeiling inside s3_bunker_vault
 	player_a.global_position = custom_pos
 	player_a.facing_direction = -1
 	player_a._set_health(43.0)
@@ -403,24 +411,24 @@ func _test_sector_pause_return_full_state_roundtrip() -> void:
 	_assert(hud_pct_b.text == "43%", "PlayerHUD synced immediately to restored 43% HP")
 
 	# Verify Mob conversions persisted without double-counting
-	var room_s2_b: BaseRoom = main_b._rooms.get(&"sector_2", null) as BaseRoom
-	var mob_small_b: MobSmall = room_s2_b.entities_container.get_node(^"MobSmallLeft") as MobSmall
-	var mob_med_b: MobMedium = room_s2_b.entities_container.get_node(^"MobMediumMelee") as MobMedium
-	_assert(mob_small_b.is_converted and mob_small_b.clone_sprite.visible, "MobSmallLeft restored as converted Gatoruja clone")
-	_assert(mob_med_b.is_converted and mob_med_b.clone_sprite.visible and mob_med_b.melee_shape.disabled, "MobMediumMelee restored as converted clone with MeleeHitbox disabled")
+	var room_s2_b: BaseRoom = main_b._rooms.get(&"s2_surface_west", null) as BaseRoom
+	var mob_small_b: MobSmall = room_s2_b.entities_container.get_node(NodePath(String(mob_small_name))) as MobSmall
+	var mob_med_b: MobMedium = room_s2_b.entities_container.get_node(NodePath(String(mob_med_name))) as MobMedium
+	_assert(mob_small_b.is_converted and mob_small_b.clone_sprite.visible, "Surface MobSmall restored as converted Gatoruja clone")
+	_assert(mob_med_b.is_converted and mob_med_b.clone_sprite.visible and mob_med_b.melee_shape.disabled, "Surface MobMedium restored as converted clone with MeleeHitbox disabled")
 	_assert(GameState.mobs_converted == 2, "GameState.mobs_converted preserved == 2 without double counting")
 
 	# Verify GuideManager + GuideDirector + RSATerminal + RSATerminalScreen
 	var guide_dir_b: GuideDirector = main_b.get_node(^"GuideDirector") as GuideDirector
 	var rsa_screen_b: RSATerminalScreen = main_b.get_node(^"RSATerminalScreen") as RSATerminalScreen
-	var term_s3_b: RSATerminal = main_b._rooms[&"sector_3"].entities_container.get_node(^"RSATerminal") as RSATerminal
+	var term_s3_b: RSATerminal = main_b._rooms[&"s3_bunker_vault"].entities_container.get_node(^"RSATerminal") as RSATerminal
 	_assert(GuideManager.current_mode == GuideManager.GuideMode.HOSTILE, "Restored GuideMode.HOSTILE during active bossfight")
 	_assert(int(guide_dir_b.export_state()["question_cycle_index"]) == saved_q_idx, "Restored GuideDirector question_cycle_index")
 	_assert(term_s3_b.current_state == RSATerminal.TerminalState.DECRYPTED, "Restored RSATerminal DECRYPTED")
 	_assert(rsa_screen_b.has_played_decrypt_anim(), "Restored RSATerminalScreen played_decrypt_once == true")
 
 	# Verify LaserSentries restored state + angle
-	var room_s3_b: BaseRoom = main_b._rooms.get(&"sector_3", null) as BaseRoom
+	var room_s3_b: BaseRoom = main_b._rooms.get(&"s3_bunker_vault", null) as BaseRoom
 	var sentry_b: LaserSentry = room_s3_b.entities_container.get_node(^"LaserSentryA") as LaserSentry
 	var tracking_b: TrackingLaserSentry = room_s3_b.entities_container.get_node(^"TrackingSentryCeiling") as TrackingLaserSentry
 	_assert(sentry_b.current_state == LaserSentry.State.DISABLED, "Restored LaserSentryA State.DISABLED")
@@ -521,7 +529,7 @@ func _test_escape_precedence_and_ending_screen() -> void:
 	_assert(not rsa_screen.is_terminal_open() and not pause_menu.is_pause_open() and not get_tree().paused, "[Esc] closes RSATerminalScreen without opening PauseMenu")
 
 	# 3. TransitionCurtain blocks PauseMenu
-	var room_s2: BaseRoom = main5._rooms.get(&"sector_2", null) as BaseRoom
+	var room_s2: BaseRoom = main5._rooms.get(&"s2_surface_west", null) as BaseRoom
 	main5._enter_room(room_s2, room_s2.get_spawn_position(&"default"), false, false)
 	await get_tree().process_frame
 	_assert(curtain.is_active() and pause_menu.is_escape_blocked(), "PauseMenu blocked while TransitionCurtain is active")

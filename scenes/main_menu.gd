@@ -3,6 +3,19 @@ extends Control
 
 const MAIN_GAME_SCENE_PATH: String = "res://scenes/main.tscn"
 const CLEAR_COLOR_MENU: Color = Color("#080C12")
+const ROOM_DISPLAY_NAMES: Dictionary = {
+	&"s1_capsule": "CÁPSULA SUBTERRÂNEA",
+	&"s1_cave": "CAVERNAS DE ACESSO",
+	&"s1_shaft": "POÇO DE SUBIDA",
+	&"s2_surface_west": "SUPERFÍCIE OESTE",
+	&"s2_surface_central": "SUPERFÍCIE CENTRAL",
+	&"s2_surface_east": "SUPERFÍCIE LESTE",
+	&"s2_surface_outpost": "POSTO AVANÇADO LESTE",
+	&"s2_ruins_detour": "RUÍNAS PROIBIDAS",
+	&"s2_ruins_depths": "GALERIA SUBMERSA",
+	&"s3_bunker_corridor": "CORREDOR DO BUNKER",
+	&"s3_bunker_vault": "COFRE DO BUNKER",
+}
 
 @onready var _menu_card: Control = $MenuCard
 @onready var _continue_button: Button = $MenuCard/ButtonList/ContinueButton
@@ -73,8 +86,10 @@ func refresh_save_state() -> void:
 	if is_valid:
 		var phase_pt: String = "NOITE" if String(summary.get("phase_name", "DAY")) == "NIGHT" else "DIA"
 		var suffix: String = " | ALPHA-5 LIVRE" if bool(summary.get("is_terminated", false)) else ""
+		var room_key: StringName = summary.get("room_id", &"s1_capsule") as StringName
+		var area_name: String = String(ROOM_DISPLAY_NAMES.get(room_key, String(room_key).to_upper()))
 		_save_status_label.text = "REGISTRO: %s | %s %02d%s" % [
-			String(summary.get("room_id", &"sector_1")).to_upper(),
+			area_name,
 			phase_pt,
 			int(summary.get("day_count", 1)),
 			suffix,

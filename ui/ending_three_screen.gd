@@ -7,11 +7,11 @@ signal explore_chosen()
 
 # 100% simulated in-engine termination log (RULES.md: NEVER touch real OS files or processes)
 const SHUTDOWN_LINES: PackedStringArray = [
-	"> [CRITICAL] CORE_DIALOG_SHATTERED — INTEGRIDADE 0%",
-	"> TASKKILL /F /IM GUIA_OS.exe  [SIMULACAO INTERNA]",
-	"> [OK] optical_distortion.shader DESCARREGADO",
-	"> [OK] guide_overlay.sys ENCERRADO",
-	"> [OK] CanvasModulate (#CBD4CE -> #FFFFFF) RESTAURADO",
+	"> [CRÍTICO] NÚCLEO DE DIRETRIZ DESTRUÍDO — INTEGRIDADE 0%",
+	"> ENCERRANDO SERVIÇO GUIA_OS.exe...",
+	"> [OK] FILTRO ÓTICO DE DISTORÇÃO DESATIVADO",
+	"> [OK] INTERFACE DE CONTROLE ENCERRADA",
+	"> [OK] PERCEPÇÃO CROMÁTICA ORIGINAL RESTAURADA",
 	"> PROCESSO GUIA_OS.exe FINALIZADO (EXIT 0). ALPHA-5 SEM FILTRO.",
 ]
 
@@ -131,8 +131,8 @@ func _show_clean_ending_card() -> void:
 	get_tree().paused = true
 	get_viewport().gui_release_focus()
 	_stats_label.text = (
-		"GUIA_OS.exe: ENCERRADO   |   FILTRO: REMOVIDO (#FFFFFF)\n"
-		+ "Mobs convertidos: %d   |   Documentos DOI: %d   |   Chave Quântica: %s"
+		"GUIA_OS.exe: ENCERRADO   |   FILTRO PERCEPTUAL: REMOVIDO\n"
+		+ "Habitantes normalizados: %d   |   Documentos DOI: %d   |   Chave Quântica: %s"
 	) % [
 		GameState.mobs_converted,
 		GameState.get_collected_document_count(),

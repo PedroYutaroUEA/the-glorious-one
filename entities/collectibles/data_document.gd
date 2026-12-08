@@ -23,7 +23,8 @@ func get_interaction_prompt() -> String:
 
 
 func _is_already_collected() -> bool:
-	return GameState.is_document_collected(get_document_id())
+	var resolved_doc_id: StringName = get_document_id()
+	return GameState.is_document_collected(resolved_doc_id) or GameState.is_item_dropped_in_world(resolved_doc_id)
 
 
 func _perform_collect(_actor: Node2D) -> void:

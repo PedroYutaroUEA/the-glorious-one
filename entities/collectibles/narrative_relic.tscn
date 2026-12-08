@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/collectibles/narrative_relic.gd" id="1_relic_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/collectibles/relic_drawing_frames.tres" id="2_relic_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_relic"]
+size = Vector2(18, 18)
+
+[node name="NarrativeRelic" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_relic_script")
+prompt_label = "Coletar Artefato"
+prompt_offset = Vector2(0, -14)
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_relic_frames")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_relic")

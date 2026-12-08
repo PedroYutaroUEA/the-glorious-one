@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://ui/player_hud.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_panel.png" id="2_panel"]
@@ -8,6 +8,8 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_signal_icons.png" id="6_signal"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_icon_quantum_key.png" id="7_qkey"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_icon_pendrive.png" id="8_pendrive"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_icon_access_module.png" id="9_access"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/hud_icon_relic.png" id="10_relic"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_clock"]
 atlas = ExtResource("5_clock")
@@ -33,13 +35,13 @@ mouse_filter = 2
 offset_left = 18.0
 offset_top = 18.0
 offset_right = 330.0
-offset_bottom = 102.0
+offset_bottom = 114.0
 mouse_filter = 2
 
 [node name="BatteryPanelBg" type="NinePatchRect" parent="Root/BatteryGroup"]
 texture_filter = 1
 offset_right = 104.0
-offset_bottom = 28.0
+offset_bottom = 32.0
 scale = Vector2(3, 3)
 mouse_filter = 2
 texture = ExtResource("2_panel")
@@ -164,11 +166,25 @@ offset_bottom = 6.0
 mouse_filter = 2
 color = Color(0.239216, 0.560784, 0.709804, 0.9)
 
+[node name="PulseTrack" type="ColorRect" parent="Root/BatteryGroup"]
+offset_left = 72.0
+offset_top = 72.0
+offset_right = 288.0
+offset_bottom = 78.0
+mouse_filter = 2
+color = Color(0.0313726, 0.0470588, 0.0627451, 1)
+
+[node name="PulseFill" type="ColorRect" parent="Root/BatteryGroup/PulseTrack"]
+offset_right = 216.0
+offset_bottom = 6.0
+mouse_filter = 2
+color = Color(0.345098, 0.94902, 0.529412, 0.95)
+
 [node name="KeyItemsGroup" type="Control" parent="Root"]
 offset_left = 18.0
-offset_top = 108.0
-offset_right = 200.0
-offset_bottom = 200.0
+offset_top = 120.0
+offset_right = 330.0
+offset_bottom = 258.0
 mouse_filter = 2
 
 [node name="QuantumKeySlot" type="Control" parent="Root/KeyItemsGroup"]
@@ -210,8 +226,8 @@ text = "CHAVE --"
 horizontal_alignment = 1
 
 [node name="PendriveSlot" type="Control" parent="Root/KeyItemsGroup"]
-offset_left = 84.0
-offset_right = 156.0
+offset_left = 80.0
+offset_right = 152.0
 offset_bottom = 92.0
 mouse_filter = 2
 
@@ -247,6 +263,106 @@ theme_override_colors/font_color = Color(0.239216, 0.352941, 0.45098, 1)
 theme_override_font_sizes/font_size = 11
 text = "DOC x0"
 horizontal_alignment = 1
+
+[node name="AccessModuleSlot" type="Control" parent="Root/KeyItemsGroup"]
+offset_left = 160.0
+offset_right = 232.0
+offset_bottom = 92.0
+mouse_filter = 2
+
+[node name="SlotBg" type="NinePatchRect" parent="Root/KeyItemsGroup/AccessModuleSlot"]
+texture_filter = 1
+offset_right = 24.0
+offset_bottom = 24.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("3_slot")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="AccessIcon" type="TextureRect" parent="Root/KeyItemsGroup/AccessModuleSlot"]
+texture_filter = 1
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 28.0
+offset_bottom = 28.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("9_access")
+stretch_mode = 4
+
+[node name="AccessTag" type="Label" parent="Root/KeyItemsGroup/AccessModuleSlot"]
+offset_top = 74.0
+offset_right = 72.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.239216, 0.352941, 0.45098, 1)
+theme_override_font_sizes/font_size = 11
+text = "ACESSO --"
+horizontal_alignment = 1
+
+[node name="RelicSlot" type="Control" parent="Root/KeyItemsGroup"]
+offset_left = 240.0
+offset_right = 312.0
+offset_bottom = 92.0
+mouse_filter = 2
+
+[node name="SlotBg" type="NinePatchRect" parent="Root/KeyItemsGroup/RelicSlot"]
+texture_filter = 1
+offset_right = 24.0
+offset_bottom = 24.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("3_slot")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="RelicIcon" type="TextureRect" parent="Root/KeyItemsGroup/RelicSlot"]
+texture_filter = 1
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 28.0
+offset_bottom = 28.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("10_relic")
+stretch_mode = 4
+
+[node name="RelicCount" type="Label" parent="Root/KeyItemsGroup/RelicSlot"]
+offset_top = 74.0
+offset_right = 72.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.239216, 0.352941, 0.45098, 1)
+theme_override_font_sizes/font_size = 11
+text = "REL x0"
+horizontal_alignment = 1
+
+[node name="SelectedItemLabel" type="Label" parent="Root/KeyItemsGroup"]
+offset_top = 96.0
+offset_right = 360.0
+offset_bottom = 116.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 12
+text = "ITEM: (vazio)"
+
+[node name="InventoryControlsLabel" type="Label" parent="Root/KeyItemsGroup"]
+offset_top = 116.0
+offset_right = 360.0
+offset_bottom = 136.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.654902, 0.858824, 0.921569, 0.95)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
+text = "[X] Selecionar   [G] Soltar"
 
 [node name="ClockSignalGroup" type="Control" parent="Root"]
 offset_left = 932.0

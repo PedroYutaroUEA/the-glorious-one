@@ -141,14 +141,22 @@ func _run_tests() -> void:
 	rsa_screen._finish_decrypt_animation()
 	_assert(rsa_screen.is_showing_dossier(), "RSATerminalScreen shows DOI dossier + Gatoruja diagram")
 	rsa_screen.close_terminal()
-	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Closing decrypted CRT restores unpaused state and null focus")
+	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Closing decrypted CRT (Retreat) restores unpaused state and null focus")
+	await tree.process_frame
+	_assert(not hostile_ctrl.is_encounter_active(), "Retreating from decrypted CRT does NOT auto-trigger HOSTILE")
+
+	# Re-open decrypted CRT and explicitly choose Confront Guide -> Fim 3 boss fight
+	GameState.notify_rsa_terminal_interacted(&"s3_rsa_terminal", &"decrypted")
+	_assert(rsa_screen.is_showing_dossier() and rsa_screen.can_confront_guide(), "Re-opened decrypted CRT exposes explicit Confront action")
+	_assert(rsa_screen.confront_guide(), "Explicit confront_guide() closes CRT and requests HOSTILE mode")
+	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Confronting Guide restores unpaused state and null focus")
 
 	# Wait for deferred trigger_hostile_mode
 	await tree.process_frame
 	await tree.process_frame
 
 	# 6. Physical HostileDialogBox boss fight in world space
-	_assert(hostile_ctrl.is_encounter_active(), "Closing decrypted CRT triggers Fim 3 HostileEncounterController")
+	_assert(hostile_ctrl.is_encounter_active(), "Confronting Guide on decrypted CRT triggers Fim 3 HostileEncounterController")
 	var core: HostileDialogBox = hostile_ctrl.get_core_box()
 	_assert(core != null and not _has_canvas_layer_ancestor(core), "HostileCoreBox lives in world space (NOT inside CanvasLayer)")
 	_assert(core.collision_layer == 32 and core.collision_mask == 1, "HostileCoreBox physics: layer=32 (Hostile_UI), mask=1 (World_Solid)")
@@ -220,7 +228,7 @@ func _run_tests() -> void:
 
 	# Verify Guide stays terminated across room/phase changes
 	TimeManager.set_phase(TimeManager.Phase.NIGHT)
-	GameState.set_current_room(&"sector_2", GameState.SectorId.SURFACE, Rect2(432, 0, 1296, 240))
+	GameState.set_current_room(&"s2_surface_west", GameState.SectorId.SURFACE, Rect2(2160, -480, 1296, 240))
 	await tree.process_frame
 	_assert(GuideManager.is_terminated and GuideManager.is_offline, "Guide stays permanently terminated after room/phase changes")
 

@@ -13,6 +13,7 @@ signal state_changed(new_state: DoorState)
 @export var required_mechanism_ids: Array[StringName] = []
 @export var require_all_mechanisms: bool = true
 @export var requires_quantum_key: bool = false
+@export var requires_access_module: bool = false
 @export var auto_open_on_unlock: bool = true
 @export var locked_hint_text: String = "Comporta trancada — ative o mecanismo de destravamento."
 
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_sprite.animation_finished.connect(_on_sprite_animation_finished)
 	GameState.mechanism_state_changed.connect(_on_mechanism_state_changed)
 	GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
+	GameState.access_module_acquired.connect(_on_access_module_acquired)
 
 
 func _restore_persistent_state() -> void:
@@ -53,6 +55,8 @@ func can_interact() -> bool:
 func get_interaction_prompt() -> String:
 	if _are_requirements_met():
 		return "[E] Abrir Comporta"
+	if requires_access_module and not GameState.has_access_module:
+		return "[E] Comporta (Requer Cartão de Acesso)"
 	if requires_quantum_key and not GameState.has_quantum_key:
 		return "[E] Comporta (Requer Chave Quântica)"
 	return "[E] Comporta Trancada"
@@ -107,6 +111,13 @@ func _on_quantum_key_acquired() -> void:
 		open_door()
 
 
+func _on_access_module_acquired() -> void:
+	if current_state != DoorState.LOCKED or not requires_access_module:
+		return
+	if auto_open_on_unlock and _are_requirements_met():
+		open_door()
+
+
 func _on_sprite_animation_finished() -> void:
 	if current_state == DoorState.OPENING and _sprite.animation == &"opening":
 		current_state = DoorState.OPEN
@@ -123,11 +134,13 @@ func _on_sprite_animation_finished() -> void:
 
 
 func _has_any_lock_condition() -> bool:
-	return not required_mechanism_ids.is_empty() or requires_quantum_key
+	return not required_mechanism_ids.is_empty() or requires_quantum_key or requires_access_module
 
 
 func _are_requirements_met() -> bool:
 	if requires_quantum_key and not GameState.has_quantum_key:
+		return false
+	if requires_access_module and not GameState.has_access_module:
 		return false
 	return GameState.are_mechanisms_satisfied(required_mechanism_ids, require_all_mechanisms)
 
