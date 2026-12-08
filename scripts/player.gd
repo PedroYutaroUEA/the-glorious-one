@@ -77,6 +77,7 @@ var facing_direction: int = 1
 var is_exposed_to_rain: bool = false
 
 var _is_dead: bool = false
+var _abyss_shutdown_anim: bool = false
 var _transition_frozen: bool = false
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
@@ -142,6 +143,22 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _abyss_shutdown_anim:
+		_clear_interaction_focus()
+		if _held_item_sprite != null:
+			_held_item_sprite.visible = false
+		velocity.x = move_toward(velocity.x, 0.0, 260.0 * delta)
+		velocity.y = minf(velocity.y + 180.0 * delta, 68.0)
+		move_and_slide()
+		_damage_flash_clock += delta * 24.0
+		var flash_toggle: bool = sin(_damage_flash_clock) > 0.0
+		_visual_pivot.modulate = Color(0.55, 0.96, 1.0, 1.0) if flash_toggle else Color(1.0, 0.45, 0.45, 1.0)
+		if _damage_flash_clock > 7.5:
+			_play_anim(&"shutdown")
+		else:
+			_play_anim(&"hurt_shock")
+		return
+
 	if _is_dead or _transition_frozen:
 		_clear_interaction_focus()
 		if _is_dead and _held_item_sprite != null:
@@ -211,8 +228,23 @@ func drop_carried_item() -> Dictionary:
 		return {}
 	if GameState.current_room_id == &"" or GameState.get_selected_carried_item().is_empty():
 		return {}
+	if GameState.is_drop_forbidden_at(global_position):
+		return {}
 	var drop_pos: Vector2 = global_position + Vector2(0.0, -12.0)
 	return GameState.drop_selected_item(GameState.current_room_id, drop_pos)
+
+
+func start_abyss_shutdown_visual() -> void:
+	_is_dead = true
+	_abyss_shutdown_anim = true
+	_transition_frozen = false
+	_clear_interaction_focus()
+	if _held_item_sprite != null:
+		_held_item_sprite.visible = false
+	_damage_flash_clock = 0.0
+	_sparks_vfx.visible = true
+	_sparks_vfx.play(&"sparks")
+	_play_anim(&"hurt_shock")
 
 
 func select_next_carried_item() -> Dictionary:
@@ -247,6 +279,7 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	global_position = spawn_global_pos
 	velocity = Vector2.ZERO
 	_is_dead = false
+	_abyss_shutdown_anim = false
 	_transition_frozen = false
 	health = max_health
 	stamina = max_stamina
@@ -303,6 +336,7 @@ func restore_save_state(state: Dictionary, apply_position: bool = true) -> void:
 			global_position = Vector2(sx, sy)
 	velocity = Vector2.ZERO
 	_is_dead = false
+	_abyss_shutdown_anim = false
 	_transition_frozen = false
 	facing_direction = -1 if int(state.get("facing", 1)) < 0 else 1
 	_sprite.flip_h = (facing_direction < 0)

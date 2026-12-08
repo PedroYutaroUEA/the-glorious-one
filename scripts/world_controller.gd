@@ -22,6 +22,12 @@ const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/da
 const SCENE_NARRATIVE_RELIC: PackedScene = preload("res://entities/collectibles/narrative_relic.tscn")
 const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curtain.tscn")
 const SCENE_ROOM_PORTAL: PackedScene = preload("res://entities/interactables/room_portal.tscn")
+const TEX_RELIC_DRAWING_ART: Texture2D = preload("res://assets/sprites/ui/relic_art_drawing.png")
+const TEX_MOB_SMALL_BODY_1: Texture2D = preload("res://assets/sprites/mobs/mob_small_body_01.png")
+const TEX_MOB_SMALL_HEAD_1: Texture2D = preload("res://assets/sprites/mobs/mob_small_head_01.png")
+const TEX_MOB_MEDIUM_BODY_1: Texture2D = preload("res://assets/sprites/mobs/mob_medium_body_01.png")
+const TEX_MOB_MEDIUM_HEAD_1: Texture2D = preload("res://assets/sprites/mobs/mob_medium_head_01.png")
+const TEX_DUST_PARTICLE: Texture2D = preload("res://assets/sprites/weather/underground_dust.png")
 const DEV_MODE_ENABLED: bool = false
 const SURFACE_QUOTA_ROOM_IDS: Array[StringName] = [
 	&"s2_surface_west",
@@ -62,8 +68,10 @@ var _room_order: Array[StringName] = [
 	&"s2_surface_central",
 	&"s2_surface_east",
 	&"s2_surface_outpost",
+	&"s2_abyss_precipice",
 	&"s2_ruins_detour",
 	&"s2_ruins_depths",
+	&"s2_truth_sanctuary",
 	&"s3_bunker_corridor",
 	&"s3_bunker_vault",
 ]
@@ -71,6 +79,9 @@ var _proc_room_seeds: Dictionary = {}
 var _proc_room_results: Dictionary = {}
 var _active_room: BaseRoom = null
 var _transition_cooldown: float = 0.0
+var _debug_overlay_user_enabled: bool = false
+var _abyss_shutdown_in_progress: bool = false
+var _abyss_fade_tween: Tween = null
 var _latest_hp: float = 100.0
 var _latest_max_hp: float = 100.0
 var _latest_stamina: float = 100.0
@@ -84,7 +95,8 @@ var _last_event_log: String = ""
 
 func _ready() -> void:
 	SaveManager.register_world_controller(self)
-	_debug_canvas.visible = SaveManager.debug_canvas_enabled
+	_debug_overlay_user_enabled = SaveManager.debug_canvas_enabled
+	_sync_debug_canvas_visibility()
 	if not SaveManager.settings_changed.is_connected(_on_settings_changed):
 		SaveManager.settings_changed.connect(_on_settings_changed)
 
@@ -107,6 +119,7 @@ func _ready() -> void:
 	_register_rooms()
 	_spawn_all_dropped_items()
 	_refresh_surface_mob_quota()
+	_refresh_required_doi_registry()
 
 	_camera.follow_target = _player
 	_camera.transition_finished.connect(_on_camera_transition_finished)
@@ -120,6 +133,15 @@ func _ready() -> void:
 			_transition_curtain,
 			_relic_inspect_screen
 		)
+	if _rsa_screen != null:
+		_rsa_screen.terminal_opened.connect(_on_modal_overlay_toggled)
+		_rsa_screen.terminal_closed.connect(_on_modal_overlay_toggled)
+	if _relic_inspect_screen != null:
+		_relic_inspect_screen.inspect_opened.connect(_on_inspect_overlay_opened)
+		_relic_inspect_screen.inspect_closed.connect(_on_inspect_overlay_closed)
+	if _unified_ending_screen != null:
+		_unified_ending_screen.ending_shown.connect(_on_unified_ending_shown)
+	GameState.nexus_bridge_state_changed.connect(_on_nexus_bridge_state_changed)
 	TimeManager.start_cycle()
 	GameState.player_died.connect(_on_player_died)
 	GameState.player_health_changed.connect(_on_player_health_changed)
@@ -170,6 +192,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _abyss_fade_tween != null and _abyss_fade_tween.is_valid():
+		_abyss_fade_tween.kill()
+	GameState.is_ending_sequence_active = false
 	if (
 		GameState.active_ending == GameState.EndingType.SHUTDOWN
 		or GameState.active_ending == GameState.EndingType.OBEDIENCE
@@ -181,8 +206,42 @@ func _exit_tree() -> void:
 
 
 func _on_settings_changed() -> void:
-	if _debug_canvas != null and is_instance_valid(_debug_canvas):
-		_debug_canvas.visible = SaveManager.debug_canvas_enabled
+	_debug_overlay_user_enabled = SaveManager.debug_canvas_enabled
+	_sync_debug_canvas_visibility()
+
+
+func _sync_debug_canvas_visibility() -> void:
+	if _debug_canvas == null or not is_instance_valid(_debug_canvas):
+		return
+	var crt_open: bool = _rsa_screen != null and is_instance_valid(_rsa_screen) and _rsa_screen.is_terminal_open()
+	var inspect_open: bool = _relic_inspect_screen != null and is_instance_valid(_relic_inspect_screen) and _relic_inspect_screen.is_inspect_open()
+	_debug_canvas.visible = _debug_overlay_user_enabled and not crt_open and not inspect_open
+
+
+func _on_modal_overlay_toggled(_flag: bool) -> void:
+	_sync_debug_canvas_visibility()
+
+
+func _on_inspect_overlay_opened(_relic_id: StringName) -> void:
+	_sync_debug_canvas_visibility()
+
+
+func _on_inspect_overlay_closed() -> void:
+	_sync_debug_canvas_visibility()
+
+
+func _on_unified_ending_shown(_ending_type: GameState.EndingType) -> void:
+	_sync_debug_canvas_visibility()
+	if _transition_curtain != null and is_instance_valid(_transition_curtain) and not _transition_curtain.is_active():
+		_transition_curtain.curtain_rect.modulate.a = 0.0
+		_transition_curtain.curtain_rect.visible = false
+
+
+func _on_nexus_bridge_state_changed(_extended: bool) -> void:
+	if _active_room != null:
+		GameState.set_active_no_drop_rects(
+			[] if (_active_room.room_id == &"s2_abyss_precipice" and GameState.nexus_bridge_extended) else _active_room.get_no_drop_world_rects()
+		)
 
 
 func _finalize_continue_post_build(save_data: Dictionary) -> void:
@@ -333,7 +392,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if dev_mode_enabled and not GuideManager.is_terminated and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE:
 				GuideManager.trigger_hostile_mode(_player.global_position)
 		KEY_F3:
-			_debug_canvas.visible = not _debug_canvas.visible
+			_debug_overlay_user_enabled = not _debug_overlay_user_enabled
+			_sync_debug_canvas_visibility()
 		KEY_R:
 			if dev_mode_enabled:
 				_reseed_active_procgen_room()
@@ -389,6 +449,8 @@ func _build_campaign_rooms() -> void:
 	var room_outpost: BaseRoom = _rooms_container.get_node_or_null(^"RoomS2SurfaceOutpost") as BaseRoom
 	var room_ruins: BaseRoom = _rooms_container.get_node_or_null(^"RoomS2RuinsDetour") as BaseRoom
 	var room_depths: BaseRoom = _rooms_container.get_node_or_null(^"RoomS2RuinsDepths") as BaseRoom
+	var room_truth: BaseRoom = _rooms_container.get_node_or_null(^"RoomS2TruthSanctuary") as BaseRoom
+	var room_abyss: BaseRoom = _rooms_container.get_node_or_null(^"RoomS2AbyssPrecipice") as BaseRoom
 	var room_corridor: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3BunkerCorridor") as BaseRoom
 	var room_bunker: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3BunkerVault") as BaseRoom
 
@@ -397,6 +459,12 @@ func _build_campaign_rooms() -> void:
 
 	if room_outpost != null:
 		_build_s2_surface_outpost(room_outpost)
+
+	if room_truth != null:
+		_build_s2_truth_sanctuary(room_truth)
+
+	if room_abyss != null:
+		_build_s2_abyss_precipice(room_abyss)
 
 	if room_corridor != null:
 		_build_s3_bunker_corridor(room_corridor)
@@ -440,6 +508,10 @@ func _build_campaign_rooms() -> void:
 
 	if room_outpost != null:
 		room_outpost.configure_edge_transition(&"TransitionLeft", &"s2_surface_east", Vector2.LEFT, &"entry_right", 20.0)
+		room_outpost.configure_edge_transition(&"TransitionRight", &"s2_abyss_precipice", Vector2.RIGHT, &"entry_left", 20.0)
+
+	if room_abyss != null:
+		room_abyss.configure_edge_transition(&"TransitionLeft", &"s2_surface_outpost", Vector2.LEFT, &"entry_right", 20.0)
 
 	if room_ruins != null:
 		room_ruins.configure_edge_transition(&"TransitionLeft", &"s2_surface_central", Vector2.LEFT, &"entry_detour", 20.0)
@@ -447,10 +519,13 @@ func _build_campaign_rooms() -> void:
 
 	if room_depths != null:
 		room_depths.configure_edge_transition(&"TransitionLeft", &"s2_ruins_detour", Vector2.LEFT, &"entry_right", 20.0)
-		room_depths.configure_edge_transition(&"TransitionRight", &"s3_bunker_corridor", Vector2.RIGHT, &"entry_left", 20.0)
+		room_depths.configure_edge_transition(&"TransitionRight", &"s2_truth_sanctuary", Vector2.RIGHT, &"entry_left", 20.0)
+
+	if room_truth != null:
+		room_truth.configure_edge_transition(&"TransitionLeft", &"s2_ruins_depths", Vector2.LEFT, &"entry_right", 20.0)
 
 	if room_corridor != null:
-		room_corridor.configure_edge_transition(&"TransitionLeft", &"s2_ruins_depths", Vector2.LEFT, &"entry_right", 20.0)
+		room_corridor.configure_edge_transition(&"TransitionLeft", &"s2_ruins_depths", Vector2.LEFT, &"entry_bunker", 20.0)
 		room_corridor.configure_edge_transition(&"TransitionRight", &"s3_bunker_vault", Vector2.RIGHT, &"entry_left", 20.0)
 
 	if room_bunker != null:
@@ -514,7 +589,7 @@ func _build_s2_surface_outpost(room: BaseRoom) -> void:
 	var cells: Array[Vector2i] = []
 	_append_rect_cells(cells, 0, 13, 54, 2)    # Solid ground floor across full outpost
 	_append_rect_cells(cells, 26, 1, 28, 2)    # Sheltered industrial roof canopy (x=26..53)
-	_append_rect_cells(cells, 52, 3, 2, 10)    # Solid eastern perimeter wall (sealed east border)
+	_append_rect_cells(cells, 52, 3, 2, 6)     # Eastern perimeter wall above contingency doorway (y=9..12 open)
 	room.paint_terrain_cells(cells)
 
 	# Stepped 2-tile one-way platforms (32px vertical climb each -> 100% reachable)
@@ -529,10 +604,21 @@ func _build_s2_surface_outpost(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(784.0, 208.0))
 
 	var outpost_seed: int = GameState.get_room_seed(&"s2_surface_outpost")
 	_spawn_mob_small(room, &"OutpostMobSmall_0", Vector2(248.0, 208.0), outpost_seed ^ 7919)
 	_spawn_mob_medium(room, &"OutpostMobMedium_1", Vector2(536.0, 208.0), outpost_seed ^ 15838, MobMedium.AttackStyle.HYBRID)
+
+	# Contingency Access #1 (unlocked upon truth_discovered -> leads east to s2_abyss_precipice)
+	var abyss_door: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+	abyss_door.name = "OutpostAbyssDoor"
+	abyss_door.persistent_id = &"s2_outpost_abyss_door"
+	abyss_door.requires_abyss_access = true
+	abyss_door.auto_open_on_unlock = true
+	abyss_door.locked_hint_text = "Comporta de contingência selada — acesso bloqueado até revisão de registro."
+	abyss_door.position = Vector2(832.0, 208.0)
+	room.entities_container.add_child(abyss_door)
 
 	# Artifact #1 (Ending 3 Progression Tree): Unique Bunker Access Module on upper maintenance deck
 	var access_mod: AccessModule = SCENE_ACCESS_MODULE.instantiate() as AccessModule
@@ -541,19 +627,169 @@ func _build_s2_surface_outpost(room: BaseRoom) -> void:
 	access_mod.position = Vector2(752.0, 98.0)
 	room.entities_container.add_child(access_mod)
 
-	# Relic #3: Organic Fruit of Alpha-5 on mid maintenance shelf
+	# Relic #3: Organic Fruit of Alpha-5 on mid maintenance shelf (zero pre-truth spoilers)
 	_spawn_narrative_relic(
 		room,
 		"RelicOrganicFruit",
 		&"relic_organic_fruit",
 		"Fruto Orgânico de Alpha-5",
-		"CLASSIFICAÇÃO GUIA_OS: Biomassa vegetal de valor nulo. Unidades sintéticas não requerem ingestão — descarte com [G].",
-		"Um fruto recém-colhido deixado sobre a bancada por alguém que fugiu às pressas. Você não sente fome nem sede ao segurá-lo.",
+		"CLASSIFICAÇÃO GUIA_OS: Biomassa vegetal fora da lista de suprimentos homologados. Descarte com [G].",
+		"Um fruto recém-colhido deixado sobre a bancada por alguém que fugiu às pressas. Ainda preserva polpa fresca e aroma adocicado.",
 		"res://assets/sprites/collectibles/relic_organic_fruit_icon.png",
 		"res://assets/sprites/ui/relic_art_organic_fruit.png",
 		"res://assets/sprites/collectibles/relic_organic_fruit_frames.tres",
 		Vector2(544.0, 130.0)
 	)
+
+
+func _build_s2_truth_sanctuary(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_2)
+	room.sector = GameState.SectorId.SURFACE
+	room.is_sheltered = true
+	room.is_signal_dead_zone = true
+	room.use_room_tint_override = true
+	room.room_tint_color = Color(0.56, 0.65, 0.78, 1.0)
+	room.has_foreground = true
+	room.fg_profile = BaseRoom.FGProfile.FG_HORIZONTAL_CORRIDOR
+
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 54, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
+	_append_rect_cells(cells, 52, 2, 2, 11)   # Sealed eastern sanctuary wall
+	_append_rect_cells(cells, 0, 13, 54, 2)   # 2-row solid base floor (required for 3x3 autotile beneath water)
+	_append_rect_cells(cells, 32, 11, 2, 2)   # Left stone basin rim containing spring water (2x2 autotile-safe)
+	_append_rect_cells(cells, 48, 11, 4, 2)   # Right stone terrace containing spring water
+	room.paint_terrain_cells(cells)
+
+	# Quiet natural spring basin (x=34..47, row y=12, physically contained left/right by solid stone)
+	room.paint_water_basin(Vector2i(34, 12), Vector2i(14, 1))
+	room.paint_one_way_platform(Vector2i(36, 9), 10)
+
+	# Cultural remnants / mural alcoves along background
+	for dx: int in [8, 14, 20, 28]:
+		room.paint_decorative_tile(Vector2i(dx, 12), 0)
+		room.paint_decorative_tile(Vector2i(dx + 1, 12), 1)
+	room.paint_decorative_tile(Vector2i(18, 8), 2)
+	room.paint_decorative_tile(Vector2i(26, 8), 2)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+
+	# Cultural mural mounted on background wall (non-collectible)
+	var mural: Sprite2D = Sprite2D.new()
+	mural.name = "SanctuaryCulturalMural"
+	mural.texture = TEX_RELIC_DRAWING_ART
+	mural.scale = Vector2(0.5, 0.5)
+	mural.modulate = Color(0.88, 0.92, 0.98, 0.78)
+	mural.z_index = -1
+	mural.position = Vector2(224.0, 138.0)
+	room.entities_container.add_child(mural)
+
+	# Fallen inhabitants (environmental storytelling remains, zero collectible confusion)
+	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenMedium", Vector2(288.0, 202.0), false, 90.0)
+	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenSmall", Vector2(468.0, 204.0), true, -90.0)
+	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenTerrace", Vector2(796.0, 172.0), true, 90.0)
+
+	var spring_mist: CPUParticles2D = CPUParticles2D.new()
+	spring_mist.name = "SanctuarySpringMist"
+	spring_mist.texture = TEX_DUST_PARTICLE
+	spring_mist.amount = 14
+	spring_mist.lifetime = 3.2
+	spring_mist.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	spring_mist.emission_rect_extents = Vector2(110.0, 14.0)
+	spring_mist.gravity = Vector2(0.0, -8.0)
+	spring_mist.color = Color(0.72, 0.86, 0.98, 0.35)
+	spring_mist.position = Vector2(656.0, 184.0)
+	room.entities_container.add_child(spring_mist)
+
+	# Open field archive terminal (direct [E] reveal, also decrypts DOIs if QuantumKey + DOI carried)
+	var truth_terminal: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
+	truth_terminal.name = "SanctuaryTruthTerminal"
+	truth_terminal.persistent_id = &"s2_truth_terminal"
+	truth_terminal.terminal_mode = RSATerminal.TerminalMode.TRUTH_SANCTUARY
+	truth_terminal.initial_state = RSATerminal.TerminalState.ACTIVE
+	truth_terminal.position = Vector2(392.0, 208.0)
+	room.entities_container.add_child(truth_terminal)
+
+
+func _spawn_sanctuary_fallen_inhabitant(
+	room: BaseRoom,
+	node_name: String,
+	local_pos: Vector2,
+	is_small: bool,
+	rot_deg: float
+) -> void:
+	var root: Node2D = Node2D.new()
+	root.name = node_name
+	root.position = local_pos
+	root.rotation_degrees = rot_deg
+	root.z_index = 1
+	root.modulate = Color(0.46, 0.50, 0.58, 0.92)
+
+	var frame_size: float = 16.0 if is_small else 32.0
+	var body_sprite: Sprite2D = Sprite2D.new()
+	body_sprite.name = "Body"
+	body_sprite.texture = TEX_MOB_SMALL_BODY_1 if is_small else TEX_MOB_MEDIUM_BODY_1
+	body_sprite.region_enabled = true
+	body_sprite.region_rect = Rect2(0.0, 0.0, frame_size, frame_size)
+	root.add_child(body_sprite)
+
+	var head_sprite: Sprite2D = Sprite2D.new()
+	head_sprite.name = "Head"
+	head_sprite.texture = TEX_MOB_SMALL_HEAD_1 if is_small else TEX_MOB_MEDIUM_HEAD_1
+	head_sprite.region_enabled = true
+	head_sprite.region_rect = Rect2(0.0, 0.0, frame_size, frame_size)
+	head_sprite.position = Vector2(0.0, -4.0 if is_small else -8.0)
+	root.add_child(head_sprite)
+
+	room.entities_container.add_child(root)
+
+
+func _build_s2_abyss_precipice(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_2)
+	room.sector = GameState.SectorId.SURFACE
+	room.is_sheltered = true
+	room.is_signal_dead_zone = false
+	room.use_room_tint_override = true
+	room.room_tint_color = Color(0.44, 0.46, 0.50, 1.0)
+	room.has_foreground = false
+	room.fg_profile = BaseRoom.FGProfile.NONE
+	room.clear_no_drop_rects()
+	room.add_no_drop_rect(Rect2(248.0, 0.0, 368.0, 480.0))
+
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 54, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
+	_append_rect_cells(cells, 0, 13, 16, 17)  # Western approach ledge (x=0..15, top at y=13 -> feet 208px)
+	_append_rect_cells(cells, 16, 28, 22, 2)  # 2-row solid basin floor beneath abyss pool (x=16..37, y=28..29)
+	_append_rect_cells(cells, 38, 13, 16, 17) # Eastern Nexus threshold ledge (reserved for 4.3 bridge)
+	_append_rect_cells(cells, 52, 2, 2, 11)   # Sealed eastern boundary (unlocked in 4.3-4.4)
+	room.paint_terrain_cells(cells)
+
+	# Deep abyss water pool at bottom of free-fall shaft (x=16..37, y=25..27 -> 48px deep)
+	room.paint_water_basin(Vector2i(16, 25), Vector2i(22, 3))
+
+	for dx: int in [5, 10, 42, 47]:
+		room.paint_decorative_tile(Vector2i(dx, 12), 0)
+		room.paint_decorative_tile(Vector2i(dx + 1, 12), 1)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+
+	# Dedicated deep-pool trigger: post-truth + bridge inactive -> Ending 1 shutdown sequence
+	var pool_trigger: Area2D = Area2D.new()
+	pool_trigger.name = "AbyssPoolTrigger"
+	pool_trigger.collision_layer = 0
+	pool_trigger.collision_mask = 2
+	pool_trigger.monitorable = false
+	pool_trigger.position = Vector2(432.0, 424.0)
+	var pool_shape: CollisionShape2D = CollisionShape2D.new()
+	var pool_rect: RectangleShape2D = RectangleShape2D.new()
+	pool_rect.size = Vector2(344.0, 48.0)
+	pool_shape.shape = pool_rect
+	pool_trigger.add_child(pool_shape)
+	pool_trigger.body_entered.connect(_on_abyss_pool_body_entered)
+	room.entities_container.add_child(pool_trigger)
 
 
 func _build_s3_bunker_corridor(room: BaseRoom) -> void:
@@ -680,6 +916,7 @@ func _build_s3_bunker_vault(room: BaseRoom) -> void:
 	var terminal_s3: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
 	terminal_s3.name = "RSATerminal"
 	terminal_s3.persistent_id = &"s3_rsa_terminal"
+	terminal_s3.terminal_mode = RSATerminal.TerminalMode.RSA_DECRYPT
 	terminal_s3.initial_state = RSATerminal.TerminalState.ACTIVE
 	terminal_s3.position = Vector2(792.0, 208.0)
 	room.entities_container.add_child(terminal_s3)
@@ -840,12 +1077,13 @@ func _spawn_campaign_procgen_entities(
 			pass
 
 		&"s2_surface_west":
-			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceWest", styles)
+			var stub_feet: Vector2 = _configure_surface_west_upper_bunker_stub(room, result)
+			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceWest", styles, stub_feet, 64.0)
 
 			var mem_pos: Vector2 = (
 				result.interactable_spawns[0] + Vector2(0.0, -12.0)
-				if not result.interactable_spawns.is_empty()
-				else _find_safe_dry_feet_px(result, 18) + Vector2(0.0, -12.0)
+				if not result.interactable_spawns.is_empty() and absf(result.interactable_spawns[0].x - stub_feet.x) >= 64.0
+				else _find_safe_dry_feet_px(result, 24, stub_feet.x, 72.0) + Vector2(0.0, -12.0)
 			)
 			var mem_s2: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
 			mem_s2.name = "FalseMemoryS2"
@@ -936,7 +1174,20 @@ func _spawn_campaign_procgen_entities(
 			sign_depths.position = Vector2(96.0, 192.0)
 			room.entities_container.add_child(sign_depths)
 
-			# Artifact #3 (Ending 3 Progression Tree): THE ONLY Pendrive DOI in the campaign
+			# Deep archive bunker hatch [E] -> s3_bunker_corridor (guarantees RSA station access before Upper Bunker)
+			var bunker_portal_feet: Vector2 = _find_cave_floor_feet_px(result, 24)
+			var bunker_portal: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
+			bunker_portal.name = "PortalDeepBunker"
+			bunker_portal.persistent_id = &"s2_depths_bunker_portal"
+			bunker_portal.is_ground_hatch = true
+			bunker_portal.target_room_id = &"s3_bunker_corridor"
+			bunker_portal.target_spawn_id = &"entry_left"
+			bunker_portal.portal_prompt_text = "[E] Descer ao Bunker de Arquivo"
+			bunker_portal.position = bunker_portal_feet
+			room.entities_container.add_child(bunker_portal)
+			room.set_spawn_point(&"entry_bunker", bunker_portal_feet)
+
+			# Artifact #3 (Ending 3 Progression Tree): Unique Pendrive DOI #01
 			var doc_depths: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
 			doc_depths.name = "DepthsDoiDocument"
 			doc_depths.document_id = &"doc_s2_depths_doi"
@@ -1071,6 +1322,53 @@ func _configure_surface_central_detour_portal(room: BaseRoom, result: ProcGenCor
 	return portal_feet
 
 
+func _configure_surface_west_upper_bunker_stub(room: BaseRoom, result: ProcGenCore.ProcGenResult) -> Vector2:
+	var w: int = result.grid_size.x
+	var water_cols: Dictionary = {}
+	for wc: Vector2i in result.water_cells:
+		water_cols[wc.x] = true
+	var ground_y: Dictionary = {}
+	for sc: Vector2i in result.solid_cells:
+		if water_cols.has(sc.x):
+			continue
+		if not ground_y.has(sc.x) or sc.y < int(ground_y[sc.x]):
+			ground_y[sc.x] = sc.y
+
+	var chosen_x: int = 12
+	var chosen_gy: int = 12
+	var found: bool = false
+	for cx: int in range(8, mini(w - 10, 28)):
+		if (
+			ground_y.has(cx - 1) and ground_y.has(cx) and ground_y.has(cx + 1)
+			and not water_cols.has(cx - 1) and not water_cols.has(cx) and not water_cols.has(cx + 1)
+		):
+			var gy: int = int(ground_y[cx])
+			if int(ground_y[cx - 1]) == gy and int(ground_y[cx + 1]) == gy:
+				chosen_x = cx
+				chosen_gy = gy
+				found = true
+				break
+	if not found:
+		var fallback_feet: Vector2 = _find_safe_dry_feet_px(result, 12)
+		chosen_x = int(floorf(fallback_feet.x / float(ProcGenCore.TILE_SIZE)))
+		chosen_gy = int(floorf(fallback_feet.y / float(ProcGenCore.TILE_SIZE)))
+
+	var stub_feet: Vector2 = Vector2(float(chosen_x * ProcGenCore.TILE_SIZE) + 8.0, float(chosen_gy * ProcGenCore.TILE_SIZE))
+	var stub_portal: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
+	stub_portal.name = "PortalUpperBunkerStub"
+	stub_portal.persistent_id = &"s2_upper_bunker_access_stub"
+	stub_portal.is_ground_hatch = true
+	stub_portal.requires_upper_bunker_access = true
+	stub_portal.target_room_id = &""
+	stub_portal.portal_prompt_text = "[E] Escotilha do Bunker Superior (Contingência Liberada)"
+	stub_portal.locked_prompt_text = "[E] Escotilha do Bunker Superior (Selada)"
+	stub_portal.locked_message_text = "Escotilha do setor oeste selada por contenção de contingência."
+	stub_portal.stub_message_text = "Acesso #2 destravado — galeria do Bunker Superior pronta para consolidação."
+	stub_portal.position = stub_feet
+	room.entities_container.add_child(stub_portal)
+	return stub_feet
+
+
 func _find_cave_floor_feet_px(result: ProcGenCore.ProcGenResult, preferred_x: int) -> Vector2:
 	var solid_set: Dictionary = {}
 	for sc: Vector2i in result.solid_cells:
@@ -1164,6 +1462,68 @@ func _refresh_surface_mob_quota() -> void:
 				quota_ids.append(pid)
 				mob_room_map[pid] = room_id
 	GameState.set_surface_quota_mobs(quota_ids, mob_room_map)
+
+
+func _refresh_required_doi_registry() -> void:
+	var doc_ids: Array[StringName] = []
+	for room_val: Variant in _rooms.values():
+		var room: BaseRoom = room_val as BaseRoom
+		if room == null or room.entities_container == null:
+			continue
+		for child: Node in room.entities_container.get_children():
+			var doc_node: DataDocument = child as DataDocument
+			if doc_node != null:
+				var did: StringName = doc_node.get_document_id()
+				if did != &"" and not doc_ids.has(did):
+					doc_ids.append(did)
+	GameState.set_required_doi_ids(doc_ids)
+
+
+func _on_abyss_pool_body_entered(body: Node2D) -> void:
+	if body != _player:
+		return
+	if _abyss_shutdown_in_progress:
+		return
+	if (
+		not GameState.truth_discovered
+		or GameState.nexus_bridge_extended
+		or GuideManager.is_terminated
+		or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
+		or GameState.active_ending != GameState.EndingType.NONE
+	):
+		return
+	_start_abyss_shutdown_sequence()
+
+
+func _start_abyss_shutdown_sequence() -> void:
+	if _abyss_shutdown_in_progress:
+		return
+	_abyss_shutdown_in_progress = true
+	GameState.is_ending_sequence_active = true
+	SaveManager.set_suppress_autosave(true)
+	if _player != null:
+		_player.start_abyss_shutdown_visual()
+
+	if _abyss_fade_tween != null and _abyss_fade_tween.is_valid():
+		_abyss_fade_tween.kill()
+
+	if _transition_curtain != null and is_instance_valid(_transition_curtain):
+		_transition_curtain.curtain_rect.color = _transition_curtain.curtain_color
+		_transition_curtain.curtain_rect.modulate.a = 0.0
+		_transition_curtain.curtain_rect.visible = true
+		_abyss_fade_tween = create_tween()
+		_abyss_fade_tween.tween_property(_transition_curtain.curtain_rect, "modulate:a", 0.92, 0.65)\
+			.set_trans(Tween.TRANS_SINE)\
+			.set_ease(Tween.EASE_IN)
+		_abyss_fade_tween.tween_callback(_finish_abyss_shutdown_sequence)
+	else:
+		_finish_abyss_shutdown_sequence()
+
+
+func _finish_abyss_shutdown_sequence() -> void:
+	_abyss_shutdown_in_progress = false
+	GameState.is_ending_sequence_active = false
+	GameState.report_player_death(&"abyss_water")
 
 
 func _spawn_all_dropped_items() -> void:
@@ -1287,13 +1647,21 @@ func _reseed_active_procgen_room() -> void:
 	)
 	_sector_parallax.set_pending_room_visual_context(
 		_active_room.is_sheltered,
-		_active_room.bg_variant_override
+		_active_room.bg_variant_override,
+		_active_room.use_room_tint_override,
+		_active_room.room_tint_color
 	)
 	_sync_rain_exposure()
+	var no_drop_rects: Array[Rect2] = (
+		[] if (_active_room.room_id == &"s2_abyss_precipice" and GameState.nexus_bridge_extended)
+		else _active_room.get_no_drop_world_rects()
+	)
+	GameState.set_active_no_drop_rects(no_drop_rects)
 	GameState.set_current_room(
 		_active_room.room_id,
 		_active_room.sector,
-		_active_room.get_world_bounds()
+		_active_room.get_world_bounds(),
+		_active_room.is_signal_dead_zone
 	)
 	_sector_parallax.sync_to_camera()
 	_last_event_log = "ProcGen %s re-seeded -> %d" % [String(_active_room.room_id), next_seed]
@@ -1406,14 +1774,22 @@ func _commit_room_switch(
 	)
 	_sector_parallax.set_pending_room_visual_context(
 		_active_room.is_sheltered,
-		_active_room.bg_variant_override
+		_active_room.bg_variant_override,
+		_active_room.use_room_tint_override,
+		_active_room.room_tint_color
 	)
 
 	_sync_rain_exposure()
+	var no_drop_rects: Array[Rect2] = (
+		[] if (_active_room.room_id == &"s2_abyss_precipice" and GameState.nexus_bridge_extended)
+		else _active_room.get_no_drop_world_rects()
+	)
+	GameState.set_active_no_drop_rects(no_drop_rects)
 	GameState.set_current_room(
 		_active_room.room_id,
 		_active_room.sector,
-		_active_room.get_world_bounds()
+		_active_room.get_world_bounds(),
+		_active_room.is_signal_dead_zone
 	)
 	_sector_parallax.sync_to_camera()
 
@@ -1507,10 +1883,12 @@ func _on_document_collected(_doc_id: StringName, title: String, doi: String, _to
 
 
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, has_key: bool) -> void:
-	if state == &"decrypted":
-		_last_event_log = "RSA Terminal DECRYPTED (truth_discovered=true)"
+	if state == &"sanctuary_truth":
+		_last_event_log = "Sanctuary Archive READ (truth_discovered=true)"
+	elif state == &"decrypted":
+		_last_event_log = "RSA Station DECRYPTED (DOIs=%d/%d)" % [GameState.get_decrypted_document_count(), GameState.get_collected_document_count()]
 	elif not has_key:
-		_last_event_log = "RSA Terminal LOCKED (Quantum Key required)"
+		_last_event_log = "RSA Station LOCKED (Quantum Key required)"
 
 
 func _on_guide_message_requested(text: String, _msg_type: GuideManager.MessageType, _duration: float) -> void:

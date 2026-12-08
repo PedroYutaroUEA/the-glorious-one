@@ -171,7 +171,7 @@ offset_bottom = 372.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.345098, 0.94902, 0.529412, 0.9)
 theme_override_font_sizes/font_size = 12
-text = "ESQ: Unidade Sintética #07 (Núcleo Bateria)\nCENTRO: Pulso de Padronização\nDIR: Clone Estático (Padrão Gatoruja)"
+text = "ESQ: Unidade Executora #07\nCENTRO: Pulso de Sobrescrita\nDIR: Padrão Gatoruja (Réplica)"
 horizontal_alignment = 1
 
 [node name="FooterRule" type="ColorRect" parent="Root/PanelRoot"]
@@ -185,7 +185,7 @@ color = Color(0.345098, 0.94902, 0.529412, 0.55)
 [node name="FooterAlert" type="Label" parent="Root/PanelRoot"]
 offset_left = 36.0
 offset_top = 514.0
-offset_right = 468.0
+offset_right = 736.0
 offset_bottom = 550.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
@@ -193,17 +193,6 @@ theme_override_font_sizes/font_size = 13
 text = "ALERTA..."
 vertical_alignment = 1
 autowrap_mode = 3
-
-[node name="ConfrontButton" type="Button" parent="Root/PanelRoot"]
-visible = false
-offset_left = 476.0
-offset_top = 512.0
-offset_right = 736.0
-offset_bottom = 552.0
-focus_mode = 0
-theme_override_colors/font_color = Color(1, 0.42, 0.42, 1)
-theme_override_font_sizes/font_size = 14
-text = "[C] CONFRONTAR GUIA"
 
 [node name="CloseButton" type="Button" parent="Root/PanelRoot"]
 offset_left = 746.0

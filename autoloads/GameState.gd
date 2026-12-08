@@ -23,8 +23,11 @@ signal mob_converted(total_converted: int, total_required: int)
 signal quantum_key_acquired()
 signal access_module_acquired()
 signal truth_discovered_changed(discovered: bool)
+signal contingency_access_changed(access_id: StringName, unlocked: bool)
+signal nexus_bridge_state_changed(extended: bool)
 signal false_memory_collected(memory_id: StringName, total_collected: int)
 signal document_collected(doc_id: StringName, title: String, doi: String, total_collected: int)
+signal document_decrypted(doc_id: StringName, doi: String, total_decrypted: int)
 signal relic_collected(relic_id: StringName, relic_data: Dictionary, total_collected: int)
 signal relic_inspect_requested(relic_id: StringName, relic_data: Dictionary)
 signal inventory_changed()
@@ -52,9 +55,17 @@ var total_surface_mobs: int = 0
 var has_quantum_key: bool = false
 var has_access_module: bool = false
 var truth_discovered: bool = false
+var abyss_access_unlocked: bool = false
+var upper_bunker_access_unlocked: bool = false
+var nexus_bridge_extended: bool = false
+var current_room_is_dead_zone: bool = false
+var is_ending_sequence_active: bool = false
+var active_no_drop_world_rects: Array[Rect2] = []
 var collected_memories: Array[StringName] = []
 var collected_memory_texts: Dictionary = {}
 var collected_documents: Dictionary = {}
+var decrypted_documents: Dictionary = {}
+var required_doi_ids: Array[StringName] = []
 var collected_relics: Dictionary = {}
 var carried_item_stack: Array[Dictionary] = []
 var selected_item_index: int = -1
@@ -91,11 +102,34 @@ func clear_room_seeds() -> void:
 	room_seeds.clear()
 
 
-func set_current_room(room_id: StringName, sector: SectorId, room_bounds: Rect2) -> void:
+func set_current_room(
+	room_id: StringName,
+	sector: SectorId,
+	room_bounds: Rect2,
+	is_dead_zone: bool = false
+) -> void:
 	current_room_id = room_id
 	current_sector = sector
 	current_room_bounds = room_bounds
+	current_room_is_dead_zone = is_dead_zone or (sector == SectorId.HIDDEN_TERMINAL)
 	room_changed.emit(room_id, sector, room_bounds)
+
+
+func is_dead_zone_context() -> bool:
+	return current_room_is_dead_zone or current_sector == SectorId.HIDDEN_TERMINAL
+
+
+func set_active_no_drop_rects(rects: Array[Rect2]) -> void:
+	active_no_drop_world_rects.clear()
+	for r: Rect2 in rects:
+		active_no_drop_world_rects.append(r)
+
+
+func is_drop_forbidden_at(world_pos: Vector2) -> bool:
+	for r: Rect2 in active_no_drop_world_rects:
+		if r.has_point(world_pos):
+			return true
+	return false
 
 
 func notify_player_health(current_hp: float, max_hp: float) -> void:
@@ -126,11 +160,12 @@ func notify_interaction_prompt(is_visible: bool, prompt_text: String = "") -> vo
 
 func report_player_death(cause: StringName) -> void:
 	if (
-		truth_discovered
+		cause == &"abyss_water"
+		and truth_discovered
+		and not nexus_bridge_extended
 		and active_ending == EndingType.NONE
 		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
 		and not GuideManager.is_terminated
-		and (cause == &"water" or cause == &"rain")
 	):
 		trigger_ending(EndingType.SHUTDOWN)
 		return
@@ -249,10 +284,28 @@ func acquire_access_module(module_id: StringName = &"s2_outpost_access_module") 
 
 
 func mark_truth_discovered() -> void:
-	if truth_discovered:
+	var changed_truth: bool = not truth_discovered
+	if changed_truth:
+		truth_discovered = true
+	unlock_contingency_accesses()
+	if changed_truth:
+		truth_discovered_changed.emit(true)
+
+
+func unlock_contingency_accesses() -> void:
+	if not abyss_access_unlocked:
+		abyss_access_unlocked = true
+		contingency_access_changed.emit(&"abyss", true)
+	if not upper_bunker_access_unlocked:
+		upper_bunker_access_unlocked = true
+		contingency_access_changed.emit(&"upper_bunker", true)
+
+
+func set_nexus_bridge_extended(extended: bool) -> void:
+	if nexus_bridge_extended == extended:
 		return
-	truth_discovered = true
-	truth_discovered_changed.emit(true)
+	nexus_bridge_extended = extended
+	nexus_bridge_state_changed.emit(extended)
 
 
 func collect_false_memory(memory_id: StringName, memory_text: String = "") -> void:
@@ -276,11 +329,17 @@ func collect_document(doc_id: StringName, title: String, doi: String = "") -> vo
 	dropped_items.erase(doc_id)
 	if collected_documents.has(doc_id):
 		return
+	var already_decrypted: bool = is_document_decrypted(doc_id)
 	collected_documents[doc_id] = {
 		"title": title,
 		"doi": doi,
+		"decrypted": already_decrypted,
 	}
-	_push_carried_item(&"data_document", doc_id, {"title": title, "doi": doi})
+	_push_carried_item(&"data_document", doc_id, {
+		"title": title,
+		"doi": doi,
+		"decrypted": already_decrypted,
+	})
 	document_collected.emit(doc_id, title, doi, collected_documents.size())
 	inventory_changed.emit()
 	_emit_selected_item_changed()
@@ -292,6 +351,89 @@ func is_document_collected(doc_id: StringName) -> bool:
 
 func get_collected_document_count() -> int:
 	return collected_documents.size()
+
+
+func is_document_decrypted(doc_id: StringName) -> bool:
+	return doc_id != &"" and bool(decrypted_documents.get(doc_id, false))
+
+
+func is_document_collected_and_decrypted(doc_id: StringName) -> bool:
+	return is_document_collected(doc_id) and is_document_decrypted(doc_id)
+
+
+func get_decrypted_document_count() -> int:
+	return decrypted_documents.size()
+
+
+func set_required_doi_ids(doc_ids: Array[StringName]) -> void:
+	required_doi_ids.clear()
+	for did: StringName in doc_ids:
+		if did != &"" and not required_doi_ids.has(did):
+			required_doi_ids.append(did)
+
+
+func are_all_required_documents_decrypted(require_in_inventory: bool = true) -> bool:
+	if required_doi_ids.is_empty():
+		if collected_documents.is_empty():
+			return false
+		for dk: Variant in collected_documents.keys():
+			if not is_document_decrypted(StringName(String(dk))):
+				return false
+		return true
+	for did: StringName in required_doi_ids:
+		if require_in_inventory and not is_document_collected(did):
+			return false
+		if not is_document_decrypted(did):
+			return false
+	return true
+
+
+func get_undecrypted_collected_document_ids() -> Array[StringName]:
+	var pending: Array[StringName] = []
+	for dk: Variant in collected_documents.keys():
+		var doc_sn: StringName = StringName(String(dk))
+		if doc_sn != &"" and not is_document_decrypted(doc_sn):
+			pending.append(doc_sn)
+	return pending
+
+
+func mark_document_decrypted(doc_id: StringName) -> bool:
+	if doc_id == &"":
+		return false
+	var was_decrypted: bool = is_document_decrypted(doc_id)
+	decrypted_documents[doc_id] = true
+	var doi_str: String = ""
+	if collected_documents.has(doc_id):
+		var info: Dictionary = collected_documents[doc_id] as Dictionary
+		info["decrypted"] = true
+		collected_documents[doc_id] = info
+		doi_str = String(info.get("doi", ""))
+	if dropped_items.has(doc_id) and typeof(dropped_items[doc_id]) == TYPE_DICTIONARY:
+		var drop_entry: Dictionary = dropped_items[doc_id] as Dictionary
+		var d_meta: Dictionary = drop_entry.get("meta", {}) as Dictionary
+		d_meta["decrypted"] = true
+		drop_entry["meta"] = d_meta
+		dropped_items[doc_id] = drop_entry
+	for entry: Dictionary in carried_item_stack:
+		if StringName(String(entry.get("type", ""))) == &"data_document" and StringName(String(entry.get("id", ""))) == doc_id:
+			var meta: Dictionary = entry.get("meta", {}) as Dictionary
+			meta["decrypted"] = true
+			entry["meta"] = meta
+	if not was_decrypted:
+		document_decrypted.emit(doc_id, doi_str, decrypted_documents.size())
+		inventory_changed.emit()
+		_emit_selected_item_changed()
+		return true
+	return false
+
+
+func decrypt_collected_documents() -> Array[StringName]:
+	var newly_decrypted: Array[StringName] = []
+	for dk: Variant in collected_documents.keys():
+		var doc_sn: StringName = StringName(String(dk))
+		if mark_document_decrypted(doc_sn):
+			newly_decrypted.append(doc_sn)
+	return newly_decrypted
 
 
 func collect_relic(relic_id: StringName, relic_data: Dictionary, open_inspect: bool = true) -> void:
@@ -470,18 +612,28 @@ func request_inspect_selected_item() -> bool:
 		&"data_document":
 			var doc_title: String = String(meta.get("title", "Pendrive DOI"))
 			var doc_doi: String = String(meta.get("doi", ""))
+			var is_dec: bool = is_document_decrypted(item_id)
 			if collected_documents.has(item_id):
 				var doc_info: Dictionary = collected_documents[item_id] as Dictionary
 				doc_title = String(doc_info.get("title", doc_title))
 				doc_doi = String(doc_info.get("doi", doc_doi))
-			meta["title"] = doc_title
+				is_dec = is_dec or bool(doc_info.get("decrypted", false))
+			meta["title"] = "%s [DECRIPTADO]" % doc_title if is_dec else doc_title
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_pendrive.png"
-			meta["guide_caption"] = "MÍDIA CONTAMINADA — Armazenamento externo fora da rede do Guia. Leitura bloqueada por segurança."
-			meta["truth_caption"] = (
-				"Pendrive blindado (%s). Os arquivos estão cifrados em RSA e exigem um terminal ativo + chave física." % doc_doi
-				if not doc_doi.is_empty()
-				else "Pendrive blindado com arquivos cifrados em RSA. Exige terminal ativo e chave física para leitura."
-			)
+			if is_dec:
+				meta["guide_caption"] = "MÍDIA COMPROMETIDA — Bloqueio criptográfico violado localmente. Descarte com [G]."
+				meta["truth_caption"] = (
+					"[DECRIPTADO // %s]\nRegistro biológico de campo: zero anomalias patológicas na fauna nativa; conversão pelo Pulso de Correção apaga traços individuais." % doc_doi
+					if not doc_doi.is_empty()
+					else "[DECRIPTADO]\nRegistro biológico de campo: zero anomalias patológicas na fauna nativa."
+				)
+			else:
+				meta["guide_caption"] = "MÍDIA CONTAMINADA — Armazenamento externo fora da rede do Guia. Leitura bloqueada por segurança."
+				meta["truth_caption"] = (
+					"Unidade blindada (%s). Conteúdo cifrado em RSA-4096; requer chave física e terminal compatível." % doc_doi
+					if not doc_doi.is_empty()
+					else "Unidade blindada cifrada em RSA-4096. Requer chave física e terminal compatível."
+				)
 		_:
 			return false
 
@@ -495,6 +647,8 @@ func drop_latest_item(room_id: StringName, world_pos: Vector2) -> Dictionary:
 
 func drop_selected_item(room_id: StringName, world_pos: Vector2) -> Dictionary:
 	if room_id == &"":
+		return {}
+	if is_drop_forbidden_at(world_pos):
 		return {}
 
 	_prune_carried_stack()
@@ -526,6 +680,7 @@ func drop_selected_item(room_id: StringName, world_pos: Vector2) -> Dictionary:
 				"meta": {
 					"title": String(doc_info.get("title", "Registro de Dados")),
 					"doi": String(doc_info.get("doi", "")),
+					"decrypted": is_document_decrypted(doc_sn) or bool(doc_info.get("decrypted", false)),
 				},
 			}
 		elif not collected_relics.is_empty():
@@ -767,9 +922,17 @@ func reset_state(new_seed: int = -1) -> void:
 	has_quantum_key = false
 	has_access_module = false
 	truth_discovered = false
+	abyss_access_unlocked = false
+	upper_bunker_access_unlocked = false
+	nexus_bridge_extended = false
+	current_room_is_dead_zone = false
+	is_ending_sequence_active = false
+	active_no_drop_world_rects.clear()
 	collected_memories.clear()
 	collected_memory_texts.clear()
 	collected_documents.clear()
+	decrypted_documents.clear()
+	required_doi_ids.clear()
 	collected_relics.clear()
 	carried_item_stack.clear()
 	selected_item_index = -1

@@ -193,7 +193,7 @@ func restore_state(
 func _on_time_phase_changed(phase: TimeManager.Phase) -> void:
 	if is_terminated or current_mode == GuideMode.HOSTILE:
 		return
-	if GameState.current_sector == GameState.SectorId.HIDDEN_TERMINAL:
+	if GameState.is_dead_zone_context():
 		return
 
 	if phase == TimeManager.Phase.NIGHT:
@@ -205,12 +205,13 @@ func _on_time_phase_changed(phase: TimeManager.Phase) -> void:
 		set_signal_integrity(100.0)
 
 
-func _on_room_changed(_room_id: StringName, sector: GameState.SectorId, _room_bounds: Rect2) -> void:
+func _on_room_changed(_room_id: StringName, _sector: GameState.SectorId, _room_bounds: Rect2) -> void:
 	if is_terminated or current_mode == GuideMode.HOSTILE:
 		return
 
-	if sector == GameState.SectorId.HIDDEN_TERMINAL:
+	if GameState.is_dead_zone_context():
 		set_directional_hint(false)
+		dismiss_message()
 		set_signal_integrity(0.0)
 		set_mode(GuideMode.OFFLINE)
 	elif is_offline:

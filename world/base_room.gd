@@ -22,6 +22,9 @@ const TILE_BACKGROUND: Vector2i = Vector2i(2, 0)
 @export var has_foreground: bool = false
 @export var fg_profile: FGProfile = FGProfile.NONE
 @export var bg_variant_override: int = -1
+@export var is_signal_dead_zone: bool = false
+@export var use_room_tint_override: bool = false
+@export var room_tint_color: Color = Color(0.56, 0.64, 0.72, 1.0)
 
 @onready var background_layer: TileMapLayer = $BackgroundLayer
 @onready var terrain_layer: TileMapLayer = $TerrainLayer
@@ -31,6 +34,7 @@ const TILE_BACKGROUND: Vector2i = Vector2i(2, 0)
 @onready var transitions_container: Node2D = $Transitions
 
 var is_active: bool = false
+var no_drop_local_rects: Array[Rect2] = []
 
 
 func _ready() -> void:
@@ -69,6 +73,21 @@ func _update_edge_shape(edge_name: StringName, pos: Vector2, shape_size: Vector2
 
 func get_world_bounds() -> Rect2:
 	return Rect2(global_position, room_size)
+
+
+func clear_no_drop_rects() -> void:
+	no_drop_local_rects.clear()
+
+
+func add_no_drop_rect(local_rect: Rect2) -> void:
+	no_drop_local_rects.append(local_rect)
+
+
+func get_no_drop_world_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for r: Rect2 in no_drop_local_rects:
+		out.append(Rect2(global_position + r.position, r.size))
+	return out
 
 
 func get_room_seed() -> int:

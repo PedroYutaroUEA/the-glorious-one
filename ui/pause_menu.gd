@@ -57,7 +57,7 @@ func bind_modal_blockers(
 
 
 func is_escape_blocked() -> bool:
-	if LoadingScreen.is_loading():
+	if LoadingScreen.is_loading() or GameState.is_ending_sequence_active:
 		return true
 	if _relic_inspect != null and is_instance_valid(_relic_inspect) and _relic_inspect.is_inspect_open():
 		return true
