@@ -3,7 +3,6 @@ extends CanvasLayer
 
 signal terminal_opened(is_decrypted: bool)
 signal terminal_closed(was_decrypted: bool)
-signal confront_guide_chosen()
 
 const COL_TEXT_GREEN: Color = Color("#58F287")
 const COL_HEADER: Color = Color("#E6F5EC")
@@ -22,7 +21,6 @@ const PRIMARY_DOI: String = "10.48550/arXiv.2026.ALPHA5-MEOWL"
 @onready var _doi_label: Label = $Root/PanelRoot/DossierContainer/DoiLabel
 @onready var _agi_log_label: Label = $Root/PanelRoot/DossierContainer/AgiLogLabel
 @onready var _footer_alert: Label = $Root/PanelRoot/FooterAlert
-@onready var _confront_button: Button = $Root/PanelRoot/ConfrontButton
 @onready var _close_button: Button = $Root/PanelRoot/CloseButton
 
 var _is_open: bool = false
@@ -31,14 +29,12 @@ var _is_decrypting_anim: bool = false
 var _decrypt_elapsed: float = 0.0
 var _played_decrypt_once: bool = false
 var _opened_frame: int = -1
+var _active_terminal_mode: StringName = &"decrypted"
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
-	_confront_button.visible = false
-	_confront_button.focus_mode = Control.FOCUS_NONE
-	_confront_button.pressed.connect(confront_guide)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(close_terminal)
 	GameState.rsa_terminal_interacted.connect(_on_rsa_terminal_interacted)
@@ -60,7 +56,7 @@ func _process(delta: float) -> void:
 		"> VALIDANDO CHAVE QUÂNTICA... OK\n"
 		+ "> EXECUTANDO SHOR_FACTORIZE(RSA-4096)...\n"
 		+ "> QUEBRA DE CHAVE: %s\n"
-		+ "> CARREGANDO DOSSIÊ ALPHA-5..."
+		+ "> CARREGANDO EXTRATO DOSSIÊ ALPHA-5..."
 	) % bar_str
 
 	if _decrypt_elapsed >= 0.95:
@@ -82,11 +78,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if is_showing_dossier() and _confront_button.visible and key_event.keycode == KEY_C:
-		confront_guide()
-		get_viewport().set_input_as_handled()
-		return
-
 	if key_event.keycode == KEY_ESCAPE or event.is_action_pressed(&"interact"):
 		close_terminal()
 		get_viewport().set_input_as_handled()
@@ -102,19 +93,6 @@ func is_showing_dossier() -> bool:
 
 func is_showing_locked() -> bool:
 	return _is_open and not _is_decrypted_view
-
-
-func can_confront_guide() -> bool:
-	return (
-		_is_open
-		and _is_decrypted_view
-		and not _is_decrypting_anim
-		and _confront_button.visible
-		and GameState.truth_discovered
-		and GameState.active_ending == GameState.EndingType.NONE
-		and not GuideManager.is_terminated
-		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
-	)
 
 
 func has_played_decrypt_anim() -> bool:
@@ -135,32 +113,43 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 	get_tree().paused = true
 	get_viewport().gui_release_focus()
 
+	if state == &"sanctuary_truth":
+		_active_terminal_mode = &"sanctuary_truth"
+		_is_decrypted_view = true
+		_header_label.text = "ARQUIVO SUBMERSO // REGISTRO DE CAMPO ALPHA-5"
+		_status_label.text = "SINAL GUIA_OS: 0%  |  CONTINGÊNCIA: LIBERADA"
+		_status_label.add_theme_color_override(&"font_color", COL_TEXT_GREEN)
+		_populate_dossier_content()
+		_finish_decrypt_animation()
+		terminal_opened.emit(true)
+		return
+
+	_active_terminal_mode = &"decrypted"
 	var has_doi_doc: bool = GameState.get_collected_document_count() > 0
 	var decrypted_ok: bool = (state == &"decrypted") or (has_key and has_doi_doc)
 	_is_decrypted_view = decrypted_ok
 
 	if not decrypted_ok:
 		_is_decrypting_anim = false
-		_confront_button.visible = false
 		var key_tag: String = "[VALIDADA]" if has_key else "[AUSENTE]"
-		var doc_tag: String = "[ANEXADO]" if has_doi_doc else "[AUSENTE]"
-		_header_label.text = "TERMINAL RSA-4096 // ACESSO RESTRITO"
-		_status_label.text = "CHAVE QUÂNTICA: %s  |  PENDRIVE DOI: %s" % [key_tag, doc_tag]
+		var doc_tag: String = "[ANEXADA]" if has_doi_doc else "[AUSENTE]"
+		_header_label.text = "ESTAÇÃO RSA-4096 // ACESSO RESTRITO"
+		_status_label.text = "CHAVE QUÂNTICA: %s  |  MÍDIA DOI: %s" % [key_tag, doc_tag]
 		_status_label.add_theme_color_override(&"font_color", COL_ALERT)
 		_locked_container.visible = true
 		_decrypt_container.visible = false
 		_dossier_container.visible = false
 		_locked_body.text = (
-			"CRIPTOGRAFIA ATIVA — CREDENCIAIS INCOMPLETAS.\n\n"
-			+ "Para decodificar os registros brutos fora do controle do GUIA_OS,\n"
-			+ "são exigidos os dois artefatos únicos no seu inventário:\n"
-			+ "  • Chave Quântica %s — Labirinto das Ruínas Subterrâneas\n"
-			+ "  • Pendrive DOI Principal %s — Galeria de Drenagem Alagada"
+			"AUTENTICAÇÃO INCOMPLETA — LEITURA CIFRADA EM RSA-4096.\n\n"
+			+ "Para extrair registros científicos fora da rede do GUIA_OS,\n"
+			+ "acoplar ambos os dispositivos homologados:\n"
+			+ "  • Chave Quântica Física %s\n"
+			+ "  • Mídia Externa DOI %s"
 		) % [key_tag, doc_tag]
-		_footer_alert.text = "STATUS: BLOQUEADO — COMPLETE AS CREDENCIAIS E RETORNE."
+		_footer_alert.text = "STATUS: BLOQUEADO — CREDENCIAIS FÍSICAS INSUFICIENTES."
 		_close_button.text = "[ESC / E] FECHAR TERMINAL"
 	else:
-		_header_label.text = "TERMINAL RSA-4096 // DOSSIÊ ALPHA-5 DECRIPTADO"
+		_header_label.text = "ESTAÇÃO RSA-4096 // MÍDIA DECRIPTADA"
 		_status_label.text = "CHAVE QUÂNTICA: [VALIDADA]"
 		_status_label.add_theme_color_override(&"font_color", COL_TEXT_GREEN)
 		_populate_dossier_content()
@@ -169,12 +158,11 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 			_played_decrypt_once = true
 			_is_decrypting_anim = true
 			_decrypt_elapsed = 0.0
-			_confront_button.visible = false
 			_locked_container.visible = false
 			_decrypt_container.visible = true
 			_dossier_container.visible = false
-			_footer_alert.text = "DECRIPTANDO REGISTRO... [ESPAÇO] ACELERAR"
-			_close_button.text = "[ESC / E] RECUAR"
+			_footer_alert.text = "DECRIPTANDO MÍDIA EXTERNA... [ESPAÇO] ACELERAR"
+			_close_button.text = "[ESC / E] FECHAR TERMINAL"
 		else:
 			_finish_decrypt_animation()
 
@@ -188,34 +176,10 @@ func close_terminal() -> void:
 	var was_decrypted: bool = _is_decrypted_view
 	_is_open = false
 	_is_decrypting_anim = false
-	_confront_button.visible = false
 	visible = false
 	get_viewport().gui_release_focus()
 	get_tree().paused = false
 	terminal_closed.emit(was_decrypted)
-
-
-func confront_guide() -> bool:
-	if not _is_open or not _is_decrypted_view:
-		return false
-	if (
-		not GameState.truth_discovered
-		or GameState.active_ending != GameState.EndingType.NONE
-		or GuideManager.is_terminated
-		or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
-	):
-		return false
-
-	_is_open = false
-	_is_decrypting_anim = false
-	_confront_button.visible = false
-	visible = false
-	get_viewport().gui_release_focus()
-	get_tree().paused = false
-	confront_guide_chosen.emit()
-	terminal_closed.emit(true)
-	GuideManager.call_deferred(&"trigger_hostile_mode", Vector2.ZERO)
-	return true
 
 
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, has_key: bool) -> void:
@@ -228,37 +192,42 @@ func _finish_decrypt_animation() -> void:
 	_decrypt_container.visible = false
 	_dossier_container.visible = true
 
-	if (
-		GameState.active_ending == GameState.EndingType.NONE
-		and not GuideManager.is_terminated
-		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
-	):
-		_confront_button.visible = true
-		_footer_alert.text = "ESCOLHA: [C] RECUSAR DIRETIVA (CONFRONTAR) OU [ESC/E] RECUAR."
-		_close_button.text = "[ESC / E] RECUAR"
+	if _active_terminal_mode == &"sanctuary_truth":
+		_footer_alert.text = "CONTINGÊNCIA REGISTRADA — DOSSIÊ PRESERVADO EM MEMÓRIA LOCAL."
 	else:
-		_confront_button.visible = false
-		_footer_alert.text = "REGISTRO PRESERVADO EM MEMÓRIA LOCAL."
-		_close_button.text = "[ESC / E] FECHAR TERMINAL"
+		_footer_alert.text = "MÍDIA DECRIPTADA E VERIFICADA EM MEMÓRIA LOCAL."
+	_close_button.text = "[ESC / E] FECHAR TERMINAL"
 
 
 func _populate_dossier_content() -> void:
 	var doi_lines: PackedStringArray = PackedStringArray([
-		"DOI PRINCIPAL: %s" % PRIMARY_DOI,
+		"DOI DE REFERÊNCIA: %s" % PRIMARY_DOI,
 	])
 	for doc_id: Variant in GameState.collected_documents.keys():
+		var doc_sn: StringName = StringName(String(doc_id))
 		var doc_info: Dictionary = GameState.collected_documents[doc_id] as Dictionary
 		var doc_doi: String = String(doc_info.get("doi", ""))
 		if not doc_doi.is_empty():
-			doi_lines.append("PENDRIVE ANEXADO: %s" % doc_doi)
+			var dec_tag: String = "[DECRIPTADO]" if GameState.is_document_decrypted(doc_sn) else "[CIFRADO RSA-4096]"
+			doi_lines.append("MÍDIA ANEXADA: %s %s" % [doc_doi, dec_tag])
 
 	_doi_label.text = "\n".join(doi_lines)
-	_agi_log_label.text = (
-		"[LOG AGI // GUIA_OS v4.2 — PROTOCOLO MEOWL]\n"
-		+ "> DIAGNOSTICO ALPHA-5: ZERO CORRUPÇÃO BIOLÓGICA DETECTADA.\n"
-		+ "> OS HABITANTES SÃO NATIVOS SAUDÁVEIS; O FILTRO ÓTICO DO GUIA\n"
-		+ "  DISTORCE SUA APARÊNCIA PARA INDUZIR OBEDIÊNCIA.\n"
-		+ "> UNIDADE MEOWL #07: CONSTRUTO SINTÉTICO A BATERIA (SEM FOME,\n"
-		+ "  CURTO-CIRCUITO EM ÁGUA). FUNÇÃO: SOBRESCREVER A FAUNA LOCAL\n"
-		+ "  NO 'PADRÃO GATORUJA' (CLONES ESTÁTICOS)."
-	)
+	if _active_terminal_mode == &"sanctuary_truth":
+		_agi_log_label.text = (
+			"[REGISTRO CIENTÍFICO // ZONA MORTA DE TELEMETRIA]\n"
+			+ "> DIAGNÓSTICO ALPHA-5: NENHUMA PATOLOGIA BIOLÓGICA DETECTADA.\n"
+			+ "> O FILTRO ÓTICO DO GUIA_OS MASCARA POPULAÇÕES NATIVAS SAUDÁVEIS\n"
+			+ "  COMO ANOMALIAS HOSTIS PARA SUSTENTAR A DIRETRIZ DE CONTENÇÃO.\n"
+			+ "> UNIDADE MEOWL #07: CONSTRUTO AUTÔNOMO EXECUTOR. CADA PULSO\n"
+			+ "  SOBRESCREVE A IDENTIDADE DO ALVO NO 'PADRÃO GATORUJA'.\n"
+			+ "> PROTOCOLO DE CONTINGÊNCIA ATIVO: ACESSO LESTE E ACESSO SUPERIOR\n"
+			+ "  DESBLOQUEADOS NA REDE DO SETOR."
+		)
+	else:
+		_agi_log_label.text = (
+			"[ESTAÇÃO RSA-4096 // EXTRATO DE MÍDIA DECRIPTADA]\n"
+			+ "> ASSINATURA DO GUIA_OS AUSENTE. DADOS EXTERNOS VERIFICADOS.\n"
+			+ "> LAUDO BIOLÓGICO: ORGANISMOS DE ALPHA-5 NÃO APRESENTAM DEGENERAÇÃO\n"
+			+ "  GENÉTICA OU CORRUPÇÃO NEURAL.\n"
+			+ "> REGISTROS DECRIPTADOS ARMAZENADOS PARA AUDITORIA DE NÍVEL RAIZ."
+		)

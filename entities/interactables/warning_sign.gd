@@ -23,6 +23,8 @@ func get_interaction_prompt() -> String:
 func _on_body_entered(body: Node2D) -> void:
 	if not trigger_on_pass or body == null or not body.is_in_group(&"player"):
 		return
+	if GameState.truth_discovered or GuideManager.is_terminated:
+		return
 	var sign_id: StringName = get_persistent_id()
 	if GameState.is_warning_sign_triggered(sign_id):
 		return

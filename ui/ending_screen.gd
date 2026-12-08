@@ -11,8 +11,8 @@ const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
 const PRESETS: Dictionary = {
 	GameState.EndingType.SHUTDOWN: {
 		"title": "FIM 1 — DESLIGAMENTO",
-		"subtitle": "Unidade Meowl #07 encerrada por curto-circuito voluntário.",
-		"epilogue": "Após descobrir a verdade sobre Alpha-5, a Unidade #07 escolheu interromper o protocolo pela água. O silêncio retorna à superfície.",
+		"subtitle": "Unidade Meowl #07 encerrada na piscina do Precipício.",
+		"epilogue": "Após descobrir a verdade no Abrigo Submerso, a Unidade #07 seguiu a última diretriz até o abismo e aceitou o desligamento nas águas profundas.",
 		"accent_color": Color("#FFD166"),
 		"allow_explore": false,
 	},
@@ -98,11 +98,12 @@ func present_ending(
 	)
 	_stats_label.text = (
 		"DIA %02d   |   Habitantes normalizados: %s   |   Memórias: %d\n"
-		+ "Documentos DOI: %d   |   Chave Quântica: %s"
+		+ "DOIs (Decriptados): %d/%d   |   Chave Quântica: %s"
 	) % [
 		TimeManager.day_count,
 		mob_stat,
 		GameState.collected_memories.size(),
+		GameState.get_decrypted_document_count(),
 		GameState.get_collected_document_count(),
 		"SIM" if GameState.has_quantum_key else "NÃO",
 	]

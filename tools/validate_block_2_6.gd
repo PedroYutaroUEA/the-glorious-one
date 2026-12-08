@@ -135,7 +135,7 @@ func _run_tests() -> void:
 	TimeManager.set_phase(TimeManager.Phase.DAY)
 	await tree.process_frame
 
-	# 5. RSATerminalScreen locked vs decrypted & focus/pause cleanup
+	# 5. RSATerminalScreen locked vs decrypted & focus/pause cleanup (without HOSTILE shortcut)
 	rsa_screen.open_for_state(&"active", false)
 	_assert(rsa_screen.is_showing_locked() and tree.paused, "RSATerminalScreen opens locked when has_key=false and pauses tree")
 	rsa_screen.close_terminal()
@@ -146,18 +146,21 @@ func _run_tests() -> void:
 	_assert(rsa_screen.is_terminal_open() and tree.paused, "RSATerminalScreen consumes rsa_terminal_interacted decrypted signal")
 	rsa_screen._finish_decrypt_animation()
 	_assert(rsa_screen.is_showing_dossier(), "RSATerminalScreen shows DOI dossier + Gatoruja diagram")
+	_assert(rsa_screen.get_node_or_null(^"Root/PanelRoot/ConfrontButton") == null, "RSATerminalScreen no longer exposes ConfrontButton shortcut")
+	_assert(
+		rsa_screen._agi_log_label.text.find("SEM FOME") == -1
+		and rsa_screen._agi_log_label.text.find("CURTO-CIRCUITO") == -1,
+		"RSATerminalScreen uses production diegetic tone (no parenthetical spoilers)"
+	)
 	rsa_screen.close_terminal()
-	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Closing decrypted CRT (Retreat) restores unpaused state and null focus")
+	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Closing decrypted CRT restores unpaused state and null focus")
 	await tree.process_frame
-	_assert(not hostile_ctrl.is_encounter_active(), "Retreating from decrypted CRT does NOT auto-trigger HOSTILE")
+	_assert(not hostile_ctrl.is_encounter_active(), "Closing decrypted CRT does NOT trigger HOSTILE")
 
-	# Re-open decrypted CRT and explicitly choose Confront Guide -> Fim 3 boss fight
-	GameState.notify_rsa_terminal_interacted(&"s3_rsa_terminal", &"decrypted")
-	_assert(rsa_screen.is_showing_dossier() and rsa_screen.can_confront_guide(), "Re-opened decrypted CRT exposes explicit Confront action")
-	_assert(rsa_screen.confront_guide(), "Explicit confront_guide() closes CRT and requests HOSTILE mode")
-	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Confronting Guide restores unpaused state and null focus")
+	# Trigger Fim 3 boss fight via GuideManager (no CRT shortcut)
+	GuideManager.trigger_hostile_mode(Vector2.ZERO)
 
-	# Wait for deferred trigger_hostile_mode
+	# Wait for deferred trigger_hostile_mode / signal delivery
 	await tree.process_frame
 	await tree.process_frame
 

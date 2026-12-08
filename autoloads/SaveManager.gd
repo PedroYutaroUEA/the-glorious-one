@@ -65,6 +65,10 @@ func _connect_autosave_signals() -> void:
 		GameState.access_module_acquired.connect(_on_access_module_acquired)
 	if not GameState.document_collected.is_connected(_on_document_collected):
 		GameState.document_collected.connect(_on_document_collected)
+	if not GameState.document_decrypted.is_connected(_on_document_decrypted):
+		GameState.document_decrypted.connect(_on_document_decrypted)
+	if not GameState.truth_discovered_changed.is_connected(_on_truth_discovered_changed):
+		GameState.truth_discovered_changed.connect(_on_truth_discovered_changed)
 	if not GameState.relic_collected.is_connected(_on_relic_collected):
 		GameState.relic_collected.connect(_on_relic_collected)
 	if not GameState.false_memory_collected.is_connected(_on_false_memory_collected):
@@ -273,10 +277,17 @@ func build_save_payload() -> Dictionary:
 	var documents_out: Dictionary = {}
 	for doc_key: Variant in GameState.collected_documents.keys():
 		var info: Dictionary = GameState.collected_documents[doc_key] as Dictionary
+		var doc_sn: StringName = StringName(String(doc_key))
 		documents_out[String(doc_key)] = {
 			"title": String(info.get("title", "")),
 			"doi": String(info.get("doi", "")),
+			"decrypted": GameState.is_document_decrypted(doc_sn) or bool(info.get("decrypted", false)),
 		}
+
+	var decrypted_docs_out: Dictionary = {}
+	for dec_key: Variant in GameState.decrypted_documents.keys():
+		if bool(GameState.decrypted_documents[dec_key]):
+			decrypted_docs_out[String(dec_key)] = true
 
 	var relics_out: Dictionary = {}
 	for rel_key: Variant in GameState.collected_relics.keys():
@@ -353,10 +364,14 @@ func build_save_payload() -> Dictionary:
 			"has_quantum_key": bool(GameState.has_quantum_key),
 			"has_access_module": bool(GameState.has_access_module),
 			"truth_discovered": bool(GameState.truth_discovered),
+			"abyss_access_unlocked": bool(GameState.abyss_access_unlocked),
+			"upper_bunker_access_unlocked": bool(GameState.upper_bunker_access_unlocked),
+			"nexus_bridge_extended": bool(GameState.nexus_bridge_extended),
 			"active_ending": String(ENDING_NAMES.get(GameState.active_ending, "NONE")),
 			"collected_memories": memories_out,
 			"collected_memory_texts": memory_texts_out,
 			"collected_documents": documents_out,
+			"decrypted_documents": decrypted_docs_out,
 			"collected_relics": relics_out,
 			"carried_item_stack": carried_out,
 			"selected_item_index": int(GameState.selected_item_index),
@@ -472,6 +487,7 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 		if m_sn != &"" and not norm_memories.has(m_sn):
 			norm_memories.append(m_sn)
 
+	var norm_decrypted_docs: Dictionary = _normalize_bool_map(gs_dict.get("decrypted_documents", {}))
 	var norm_docs: Dictionary = {}
 	var docs_raw: Variant = gs_dict.get("collected_documents", {})
 	if typeof(docs_raw) != TYPE_DICTIONARY:
@@ -481,9 +497,13 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 		var d_val: Variant = (docs_raw as Dictionary)[dk]
 		if d_sn != &"" and typeof(d_val) == TYPE_DICTIONARY:
 			var d_dict: Dictionary = d_val as Dictionary
+			var is_dec: bool = bool(d_dict.get("decrypted", false)) or bool(norm_decrypted_docs.get(d_sn, false))
+			if is_dec:
+				norm_decrypted_docs[d_sn] = true
 			norm_docs[d_sn] = {
 				"title": String(d_dict.get("title", "")),
 				"doi": String(d_dict.get("doi", "")),
+				"decrypted": is_dec,
 			}
 
 	var norm_relics: Dictionary = _normalize_relics_map(gs_dict.get("collected_relics", {}))
@@ -531,10 +551,14 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 			"has_quantum_key": bool(gs_dict.get("has_quantum_key", false)),
 			"has_access_module": bool(gs_dict.get("has_access_module", false)),
 			"truth_discovered": bool(gs_dict.get("truth_discovered", false)),
+			"abyss_access_unlocked": bool(gs_dict.get("abyss_access_unlocked", bool(gs_dict.get("truth_discovered", false)))),
+			"upper_bunker_access_unlocked": bool(gs_dict.get("upper_bunker_access_unlocked", bool(gs_dict.get("truth_discovered", false)))),
+			"nexus_bridge_extended": bool(gs_dict.get("nexus_bridge_extended", false)),
 			"active_ending": _parse_ending_type(gs_dict.get("active_ending", "NONE")),
 			"collected_memories": norm_memories,
 			"collected_memory_texts": norm_mem_texts,
 			"collected_documents": norm_docs,
+			"decrypted_documents": norm_decrypted_docs,
 			"collected_relics": norm_relics,
 			"carried_item_stack": norm_carried,
 			"selected_item_index": int(round(float(gs_dict.get("selected_item_index", -1)))),
@@ -574,6 +598,9 @@ func apply_autoload_state(data: Dictionary) -> void:
 	GameState.has_quantum_key = bool(gs_data["has_quantum_key"])
 	GameState.has_access_module = bool(gs_data.get("has_access_module", false))
 	GameState.truth_discovered = bool(gs_data["truth_discovered"])
+	GameState.abyss_access_unlocked = bool(gs_data.get("abyss_access_unlocked", GameState.truth_discovered))
+	GameState.upper_bunker_access_unlocked = bool(gs_data.get("upper_bunker_access_unlocked", GameState.truth_discovered))
+	GameState.nexus_bridge_extended = bool(gs_data.get("nexus_bridge_extended", false))
 	GameState.active_ending = gs_data["active_ending"] as GameState.EndingType
 
 	GameState.collected_memories.clear()
@@ -582,6 +609,15 @@ func apply_autoload_state(data: Dictionary) -> void:
 
 	GameState.collected_memory_texts = (gs_data.get("collected_memory_texts", {}) as Dictionary).duplicate(true)
 	GameState.collected_documents = (gs_data["collected_documents"] as Dictionary).duplicate(true)
+	GameState.decrypted_documents = (gs_data.get("decrypted_documents", {}) as Dictionary).duplicate(true)
+	for dk: Variant in GameState.collected_documents.keys():
+		var d_sn: StringName = StringName(String(dk))
+		var doc_entry: Dictionary = GameState.collected_documents[dk] as Dictionary
+		var dec_flag: bool = bool(doc_entry.get("decrypted", false)) or bool(GameState.decrypted_documents.get(d_sn, false))
+		doc_entry["decrypted"] = dec_flag
+		GameState.collected_documents[dk] = doc_entry
+		if dec_flag:
+			GameState.decrypted_documents[d_sn] = true
 	GameState.collected_relics = (gs_data.get("collected_relics", {}) as Dictionary).duplicate(true)
 	GameState.carried_item_stack.clear()
 	var carried_loaded: Variant = gs_data.get("carried_item_stack", [])
@@ -692,6 +728,15 @@ func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _
 	request_autosave(&"document_collected")
 
 
+func _on_document_decrypted(_doc_id: StringName, _doi: String, _total: int) -> void:
+	request_autosave(&"document_decrypted")
+
+
+func _on_truth_discovered_changed(discovered: bool) -> void:
+	if discovered:
+		request_autosave(&"truth_discovered")
+
+
 func _on_relic_collected(_relic_id: StringName, _relic_data: Dictionary, _total: int) -> void:
 	request_autosave(&"relic_collected")
 
@@ -705,7 +750,7 @@ func _on_item_dropped(_entry: Dictionary) -> void:
 
 
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, _has_key: bool) -> void:
-	if state == &"decrypted":
+	if state == &"decrypted" or state == &"sanctuary_truth":
 		request_autosave(&"rsa_decrypted")
 
 
@@ -936,6 +981,7 @@ func _normalize_director_dict(raw: Variant) -> Dictionary:
 		"question_cycle_index": maxi(int(round(float(d.get("question_cycle_index", 0)))), 0),
 		"conversion_praise_sent": bool(d.get("conversion_praise_sent", false)),
 		"night_warning_sent": bool(d.get("night_warning_sent", false)),
+		"post_truth_lie_sent": bool(d.get("post_truth_lie_sent", false)),
 		"pending_hunger_timer": float(d.get("pending_hunger_timer", -1.0)),
 		"forbidden_nag_timer": maxf(float(d.get("forbidden_nag_timer", 26.0)), 1.0),
 		"forbidden_nag_index": maxi(int(round(float(d.get("forbidden_nag_index", 0)))), 0),

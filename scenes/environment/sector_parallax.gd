@@ -70,6 +70,8 @@ var current_climate_label: String = "DAY (#CBD4CE)"
 var _pending_fg_profile: BaseRoom.FGProfile = BaseRoom.FGProfile.FG_BOX
 var _pending_room_sheltered: bool = false
 var _pending_variant_override: int = -1
+var _pending_use_tint_override: bool = false
+var _pending_tint_color: Color = Color.WHITE
 var _ending_three_active: bool = false
 var _modulate_tween: Tween = null
 
@@ -135,9 +137,16 @@ func set_pending_foreground_profile(has_fg: bool, profile: BaseRoom.FGProfile) -
 	_pending_fg_profile = profile if has_fg else BaseRoom.FGProfile.NONE
 
 
-func set_pending_room_visual_context(is_sheltered: bool, variant_override: int = -1) -> void:
+func set_pending_room_visual_context(
+	is_sheltered: bool,
+	variant_override: int = -1,
+	use_tint_override: bool = false,
+	tint_color: Color = Color.WHITE
+) -> void:
 	_pending_room_sheltered = is_sheltered
 	_pending_variant_override = variant_override
+	_pending_use_tint_override = use_tint_override
+	_pending_tint_color = tint_color
 
 
 func apply_sector(
@@ -215,6 +224,7 @@ func _on_room_changed(room_id: StringName, sector: GameState.SectorId, room_boun
 	var is_tall: bool = room_bounds.size.y > TILE_HEIGHT + 0.5
 	apply_sector(mapped_sector, tileable_bg, room_seed, is_tall, _pending_room_sheltered, _pending_variant_override)
 	_calibrate_parallax_for_room(room_bounds, _pending_fg_profile, room_seed)
+	_apply_climate_color(TimeManager.current_phase, true)
 	sync_to_camera()
 
 
@@ -316,6 +326,9 @@ func _apply_climate_color(phase: TimeManager.Phase, instant: bool) -> void:
 	var target_color: Color = COLOR_ENDING_THREE
 	if _ending_three_active:
 		current_climate_label = "FIM 3 (#FFFFFF)"
+	elif _pending_use_tint_override:
+		target_color = _pending_tint_color
+		current_climate_label = "SANCTUARY (#%s)" % _pending_tint_color.to_html(false).to_upper()
 	elif phase == TimeManager.Phase.NIGHT:
 		target_color = COLOR_NIGHT
 		current_climate_label = "NIGHT (#5C6E9E)"

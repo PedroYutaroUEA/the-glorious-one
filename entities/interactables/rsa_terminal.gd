@@ -7,9 +7,15 @@ enum TerminalState {
 	DECRYPTED,
 }
 
+enum TerminalMode {
+	RSA_DECRYPT,
+	TRUTH_SANCTUARY,
+}
+
 signal state_changed(new_state: TerminalState)
 signal decrypted(terminal_id: StringName, doi: String)
 
+@export var terminal_mode: TerminalMode = TerminalMode.RSA_DECRYPT
 @export var initial_state: TerminalState = TerminalState.ACTIVE
 @export var required_mechanism_ids: Array[StringName] = []
 @export var require_all_mechanisms: bool = true
@@ -38,54 +44,74 @@ func _restore_persistent_state() -> void:
 
 
 func get_interaction_prompt() -> String:
+	if terminal_mode == TerminalMode.TRUTH_SANCTUARY:
+		match current_state:
+			TerminalState.OFF:
+				return "[E] Terminal de Arquivo (Desligado)"
+			_:
+				if GameState.has_quantum_key and not GameState.get_undecrypted_collected_document_ids().is_empty():
+					return "[E] Ler Arquivo & Decriptar Mídia"
+				return "[E] Ler Registro de Arquivo"
+
 	match current_state:
 		TerminalState.OFF:
-			return "[E] Terminal RSA (Desligado)"
+			return "[E] Estação RSA (Desligada)"
 		TerminalState.ACTIVE:
 			if GameState.can_decrypt_rsa_terminal():
-				return "[E] Decriptar Terminal RSA"
+				return "[E] Decriptar Mídia RSA"
 			if not GameState.has_quantum_key and GameState.get_collected_document_count() <= 0:
-				return "[E] Terminal RSA (Requer Chave Quântica + Pendrive DOI)"
+				return "[E] Estação RSA (Requer Chave Quântica + Mídia DOI)"
 			if not GameState.has_quantum_key:
-				return "[E] Terminal RSA (Requer Chave Quântica)"
-			return "[E] Terminal RSA (Requer Pendrive DOI Principal)"
+				return "[E] Estação RSA (Requer Chave Quântica)"
+			return "[E] Estação RSA (Requer Mídia DOI)"
 		TerminalState.DECRYPTED:
-			return "[E] Ler Dossiê RSA"
+			if GameState.has_quantum_key and not GameState.get_undecrypted_collected_document_ids().is_empty():
+				return "[E] Decriptar Nova Mídia DOI"
+			return "[E] Ler Estação RSA"
 	return super.get_interaction_prompt()
 
 
 func _on_interact(_actor: Node2D) -> void:
+	if terminal_mode == TerminalMode.TRUTH_SANCTUARY:
+		_interact_truth_sanctuary()
+		return
+
 	match current_state:
 		TerminalState.OFF:
 			GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"off")
-			GuideManager.push_message("Terminal sem energia — restaure o circuito.", GuideManager.MessageType.HINT, 2.5)
-			print("[RSATerminal] Offline: ", get_persistent_id())
+			GuideManager.push_message("Estação sem energia — restaure o circuito.", GuideManager.MessageType.HINT, 2.5)
 		TerminalState.ACTIVE:
 			if not GameState.can_decrypt_rsa_terminal():
 				GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"active")
-				var missing_msg: String = (
-					"ACESSO NEGADO: Requer Chave Quântica (Ruínas) e Pendrive DOI (Galeria de Drenagem)."
-					if not GameState.has_quantum_key and GameState.get_collected_document_count() <= 0
-					else (
-						"ACESSO NEGADO: Chave Quântica ausente (Ruínas Subterrâneas)."
-						if not GameState.has_quantum_key
-						else "ACESSO NEGADO: Pendrive DOI Principal ausente (Galeria de Drenagem)."
-					)
-				)
-				GuideManager.push_warning(missing_msg, 3.5)
-				print("[RSATerminal] Access denied (requirements unmet): ", get_persistent_id())
 				return
 			current_state = TerminalState.DECRYPTED
 			GameState.set_terminal_state(get_persistent_id(), &"decrypted")
-			GameState.mark_truth_discovered()
+			GameState.decrypt_collected_documents()
 			_sync_visuals()
 			state_changed.emit(current_state)
 			decrypted.emit(get_persistent_id(), dossier_doi)
 			GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"decrypted")
-			print("[RSATerminal] DECRYPTED: ", dossier_title, " | DOI: ", dossier_doi)
 		TerminalState.DECRYPTED:
+			if GameState.can_decrypt_rsa_terminal() and not GameState.get_undecrypted_collected_document_ids().is_empty():
+				GameState.decrypt_collected_documents()
 			GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"decrypted")
-			print("[RSATerminal] Reading decrypted dossier: ", dossier_title, " | DOI: ", dossier_doi)
+
+
+func _interact_truth_sanctuary() -> void:
+	if current_state == TerminalState.OFF:
+		GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"off")
+		return
+	var newly_decrypted: bool = (current_state != TerminalState.DECRYPTED)
+	current_state = TerminalState.DECRYPTED
+	GameState.set_terminal_state(get_persistent_id(), &"decrypted")
+	if GameState.can_decrypt_rsa_terminal():
+		GameState.decrypt_collected_documents()
+	GameState.mark_truth_discovered()
+	_sync_visuals()
+	if newly_decrypted:
+		state_changed.emit(current_state)
+		decrypted.emit(get_persistent_id(), dossier_doi)
+	GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"sanctuary_truth")
 
 
 func _on_mechanism_state_changed(mechanism_id: StringName, _is_active: bool) -> void:
