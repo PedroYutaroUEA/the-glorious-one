@@ -17,12 +17,20 @@ enum SectorId {
 signal room_changed(room_id: StringName, sector: SectorId, room_bounds: Rect2)
 signal player_health_changed(current_hp: float, max_hp: float)
 signal player_stamina_changed(current_stamina: float, max_stamina: float)
+signal player_pulse_energy_changed(current_energy: float, max_energy: float, regen_locked: bool)
 signal player_died(cause: StringName)
 signal mob_converted(total_converted: int, total_required: int)
 signal quantum_key_acquired()
+signal access_module_acquired()
 signal truth_discovered_changed(discovered: bool)
 signal false_memory_collected(memory_id: StringName, total_collected: int)
 signal document_collected(doc_id: StringName, title: String, doi: String, total_collected: int)
+signal relic_collected(relic_id: StringName, relic_data: Dictionary, total_collected: int)
+signal relic_inspect_requested(relic_id: StringName, relic_data: Dictionary)
+signal inventory_changed()
+signal selected_item_changed(selected_entry: Dictionary, selected_index: int, total_items: int)
+signal item_dropped(entry: Dictionary)
+signal room_portal_requested(target_room_id: StringName, target_spawn_id: StringName)
 signal mechanism_state_changed(mechanism_id: StringName, is_active: bool)
 signal door_state_changed(door_id: StringName, state: StringName)
 signal rsa_terminal_interacted(terminal_id: StringName, state: StringName, has_key: bool)
@@ -42,15 +50,23 @@ var current_room_bounds: Rect2 = Rect2(0.0, 0.0, 1280.0, 720.0)
 var mobs_converted: int = 0
 var total_surface_mobs: int = 0
 var has_quantum_key: bool = false
+var has_access_module: bool = false
 var truth_discovered: bool = false
 var collected_memories: Array[StringName] = []
+var collected_memory_texts: Dictionary = {}
 var collected_documents: Dictionary = {}
+var collected_relics: Dictionary = {}
+var carried_item_stack: Array[Dictionary] = []
+var selected_item_index: int = -1
+var dropped_items: Dictionary = {}
 var opened_doors: Dictionary = {}
 var mechanism_states: Dictionary = {}
 var terminal_states: Dictionary = {}
 var capsule_states: Dictionary = {}
 var triggered_signs: Dictionary = {}
 var converted_mobs: Dictionary = {}
+var surface_quota_mob_ids: Array[StringName] = []
+var surface_quota_room_map: Dictionary = {}
 var active_ending: EndingType = EndingType.NONE
 
 
@@ -90,22 +106,85 @@ func notify_player_stamina(current_stamina: float, max_stamina: float) -> void:
 	player_stamina_changed.emit(current_stamina, max_stamina)
 
 
+func notify_player_pulse_energy(
+	current_energy: float,
+	max_energy: float,
+	regen_locked: bool = false
+) -> void:
+	player_pulse_energy_changed.emit(current_energy, max_energy, regen_locked)
+
+
+func request_room_portal(target_room_id: StringName, target_spawn_id: StringName = &"default") -> void:
+	if target_room_id == &"":
+		return
+	room_portal_requested.emit(target_room_id, target_spawn_id)
+
+
 func notify_interaction_prompt(is_visible: bool, prompt_text: String = "") -> void:
 	interaction_prompt_changed.emit(is_visible, prompt_text)
 
 
 func report_player_death(cause: StringName) -> void:
-	if truth_discovered and (cause == &"water" or cause == &"rain"):
+	if (
+		truth_discovered
+		and active_ending == EndingType.NONE
+		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
+		and not GuideManager.is_terminated
+		and (cause == &"water" or cause == &"rain")
+	):
 		trigger_ending(EndingType.SHUTDOWN)
 		return
 	player_died.emit(cause)
 
 
+func set_surface_quota_mobs(mob_ids: Array[StringName], mob_room_map: Dictionary = {}) -> void:
+	surface_quota_mob_ids.clear()
+	surface_quota_room_map.clear()
+	for mid: StringName in mob_ids:
+		if mid != &"" and not surface_quota_mob_ids.has(mid):
+			surface_quota_mob_ids.append(mid)
+			if mob_room_map.has(mid):
+				surface_quota_room_map[mid] = StringName(String(mob_room_map[mid]))
+	total_surface_mobs = surface_quota_mob_ids.size()
+
+
+func get_unconverted_quota_in_room(room_id: StringName) -> int:
+	if room_id == &"":
+		return 0
+	var remaining: int = 0
+	for mid: StringName in surface_quota_mob_ids:
+		if StringName(String(surface_quota_room_map.get(mid, ""))) == room_id and not converted_mobs.has(mid):
+			remaining += 1
+	return remaining
+
+
+func get_surface_quota_converted_count() -> int:
+	if surface_quota_mob_ids.is_empty():
+		return mobs_converted
+	var count: int = 0
+	for mid: StringName in surface_quota_mob_ids:
+		if converted_mobs.has(mid):
+			count += 1
+	return count
+
+
 func register_mob_converted() -> void:
 	mobs_converted += 1
-	mob_converted.emit(mobs_converted, total_surface_mobs)
-	if total_surface_mobs > 0 and mobs_converted >= total_surface_mobs and not truth_discovered:
+	var quota_converted: int = get_surface_quota_converted_count()
+	var quota_total: int = total_surface_mobs
+	var triggers_obedience: bool = (
+		quota_total > 0
+		and quota_converted >= quota_total
+		and not truth_discovered
+		and active_ending == EndingType.NONE
+		and not GuideManager.is_terminated
+		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
+	)
+	if triggers_obedience:
+		# Trigger ending before emitting mob_converted so WorldController suppresses
+		# the final autosave and preserves the N-1 pre-ending checkpoint on disk.
 		trigger_ending(EndingType.OBEDIENCE)
+	mob_converted.emit(quota_converted, quota_total)
 
 
 func mark_mob_converted(
@@ -136,11 +215,37 @@ func get_converted_mob_data(mob_id: StringName) -> Dictionary:
 	return {}
 
 
-func acquire_quantum_key() -> void:
+func acquire_quantum_key(key_id: StringName = &"s2_ruins_quantum_key") -> void:
+	var resolved_key_id: StringName = key_id if key_id != &"" else &"s2_ruins_quantum_key"
+	dropped_items.erase(resolved_key_id)
+	# Also clear any alternate dropped quantum_key entries.
+	for dk: Variant in dropped_items.keys().duplicate():
+		var info: Variant = dropped_items.get(dk, null)
+		if typeof(info) == TYPE_DICTIONARY and StringName(String((info as Dictionary).get("type", ""))) == &"quantum_key":
+			dropped_items.erase(dk)
 	if has_quantum_key:
 		return
 	has_quantum_key = true
+	_push_carried_item(&"quantum_key", resolved_key_id, {})
 	quantum_key_acquired.emit()
+	inventory_changed.emit()
+	_emit_selected_item_changed()
+
+
+func acquire_access_module(module_id: StringName = &"s2_outpost_access_module") -> void:
+	var resolved_id: StringName = module_id if module_id != &"" else &"s2_outpost_access_module"
+	dropped_items.erase(resolved_id)
+	for dk: Variant in dropped_items.keys().duplicate():
+		var info: Variant = dropped_items.get(dk, null)
+		if typeof(info) == TYPE_DICTIONARY and StringName(String((info as Dictionary).get("type", ""))) == &"access_module":
+			dropped_items.erase(dk)
+	if has_access_module:
+		return
+	has_access_module = true
+	_push_carried_item(&"access_module", resolved_id, {})
+	access_module_acquired.emit()
+	inventory_changed.emit()
+	_emit_selected_item_changed()
 
 
 func mark_truth_discovered() -> void:
@@ -150,11 +255,17 @@ func mark_truth_discovered() -> void:
 	truth_discovered_changed.emit(true)
 
 
-func collect_false_memory(memory_id: StringName) -> void:
+func collect_false_memory(memory_id: StringName, memory_text: String = "") -> void:
+	dropped_items.erase(memory_id)
+	if not memory_text.is_empty():
+		collected_memory_texts[memory_id] = memory_text
 	if collected_memories.has(memory_id):
 		return
 	collected_memories.append(memory_id)
+	_push_carried_item(&"false_memory", memory_id, {"text": String(collected_memory_texts.get(memory_id, memory_text))})
 	false_memory_collected.emit(memory_id, collected_memories.size())
+	inventory_changed.emit()
+	_emit_selected_item_changed()
 
 
 func is_false_memory_collected(memory_id: StringName) -> bool:
@@ -162,13 +273,17 @@ func is_false_memory_collected(memory_id: StringName) -> bool:
 
 
 func collect_document(doc_id: StringName, title: String, doi: String = "") -> void:
+	dropped_items.erase(doc_id)
 	if collected_documents.has(doc_id):
 		return
 	collected_documents[doc_id] = {
 		"title": title,
 		"doi": doi,
 	}
+	_push_carried_item(&"data_document", doc_id, {"title": title, "doi": doi})
 	document_collected.emit(doc_id, title, doi, collected_documents.size())
+	inventory_changed.emit()
+	_emit_selected_item_changed()
 
 
 func is_document_collected(doc_id: StringName) -> bool:
@@ -177,6 +292,301 @@ func is_document_collected(doc_id: StringName) -> bool:
 
 func get_collected_document_count() -> int:
 	return collected_documents.size()
+
+
+func collect_relic(relic_id: StringName, relic_data: Dictionary, open_inspect: bool = true) -> void:
+	if relic_id == &"":
+		return
+	dropped_items.erase(relic_id)
+	if collected_relics.has(relic_id):
+		return
+	var clean_data: Dictionary = {
+		"title": String(relic_data.get("title", "Artefato de Alpha-5")),
+		"guide_caption": String(relic_data.get("guide_caption", "Objeto irrelevante. Descarte imediatamente.")),
+		"truth_caption": String(relic_data.get("truth_caption", "")),
+		"icon_path": String(relic_data.get("icon_path", "")),
+		"art_path": String(relic_data.get("art_path", "")),
+		"frames_path": String(relic_data.get("frames_path", "")),
+	}
+	collected_relics[relic_id] = clean_data
+	_push_carried_item(&"narrative_relic", relic_id, clean_data)
+	relic_collected.emit(relic_id, clean_data.duplicate(true), collected_relics.size())
+	inventory_changed.emit()
+	_emit_selected_item_changed()
+	if open_inspect:
+		relic_inspect_requested.emit(relic_id, clean_data.duplicate(true))
+
+
+func is_relic_collected(relic_id: StringName) -> bool:
+	return relic_id != &"" and collected_relics.has(relic_id)
+
+
+func get_collected_relic_count() -> int:
+	return collected_relics.size()
+
+
+func is_item_dropped_in_world(item_id: StringName) -> bool:
+	return item_id != &"" and dropped_items.has(item_id)
+
+
+func has_dropped_quantum_key() -> bool:
+	for val: Variant in dropped_items.values():
+		if typeof(val) == TYPE_DICTIONARY and StringName(String((val as Dictionary).get("type", ""))) == &"quantum_key":
+			return true
+	return false
+
+
+func has_dropped_access_module() -> bool:
+	for val: Variant in dropped_items.values():
+		if typeof(val) == TYPE_DICTIONARY and StringName(String((val as Dictionary).get("type", ""))) == &"access_module":
+			return true
+	return false
+
+
+func is_forbidden_item_type(item_type: StringName) -> bool:
+	return (
+		item_type == &"quantum_key"
+		or item_type == &"access_module"
+		or item_type == &"data_document"
+		or item_type == &"narrative_relic"
+	)
+
+
+func has_any_forbidden_item() -> bool:
+	return (
+		has_quantum_key
+		or has_access_module
+		or not collected_documents.is_empty()
+		or not collected_relics.is_empty()
+	)
+
+
+func get_carried_forbidden_item_name() -> String:
+	if has_quantum_key:
+		return "Chave Quântica"
+	if has_access_module:
+		return "Cartão de Acesso"
+	if not collected_documents.is_empty():
+		return "Pendrive de Dados"
+	if not collected_relics.is_empty():
+		var first_key: Variant = collected_relics.keys()[0]
+		var rd: Dictionary = collected_relics[first_key] as Dictionary
+		return String(rd.get("title", "Artefato Proibido"))
+	return ""
+
+
+func can_decrypt_rsa_terminal() -> bool:
+	return has_quantum_key and get_collected_document_count() > 0
+
+
+func can_drop_any_item() -> bool:
+	_prune_carried_stack()
+	return (
+		not carried_item_stack.is_empty()
+		or has_quantum_key
+		or has_access_module
+		or not collected_documents.is_empty()
+		or not collected_relics.is_empty()
+		or not collected_memories.is_empty()
+	)
+
+
+func get_item_display_name(entry: Dictionary) -> String:
+	if entry.is_empty():
+		return ""
+	var item_type: StringName = StringName(String(entry.get("type", "")))
+	var meta: Dictionary = entry.get("meta", {}) as Dictionary
+	match item_type:
+		&"quantum_key":
+			return "Chave Quântica"
+		&"access_module":
+			return "Cartão de Acesso"
+		&"data_document":
+			return String(meta.get("title", "Pendrive DOI"))
+		&"narrative_relic":
+			return String(meta.get("title", "Relíquia de Alpha-5"))
+		&"false_memory":
+			return "Fragmento de Memória"
+	return String(entry.get("id", "Item"))
+
+
+func get_selected_carried_item() -> Dictionary:
+	_prune_carried_stack()
+	if carried_item_stack.is_empty() or selected_item_index < 0 or selected_item_index >= carried_item_stack.size():
+		return {}
+	return carried_item_stack[selected_item_index].duplicate(true)
+
+
+func cycle_selected_item(delta: int = 1) -> Dictionary:
+	_prune_carried_stack()
+	if carried_item_stack.is_empty():
+		selected_item_index = -1
+		_emit_selected_item_changed()
+		return {}
+	var step: int = 1 if delta >= 0 else -1
+	if selected_item_index < 0 or selected_item_index >= carried_item_stack.size():
+		selected_item_index = 0
+	else:
+		selected_item_index = posmod(selected_item_index + step, carried_item_stack.size())
+	_emit_selected_item_changed()
+	return carried_item_stack[selected_item_index].duplicate(true)
+
+
+func request_inspect_selected_item() -> bool:
+	var sel: Dictionary = get_selected_carried_item()
+	if sel.is_empty():
+		return false
+	if StringName(String(sel.get("type", ""))) != &"narrative_relic":
+		return false
+	var relic_id: StringName = StringName(String(sel.get("id", "")))
+	var meta: Dictionary = (sel.get("meta", {}) as Dictionary).duplicate(true)
+	if collected_relics.has(relic_id):
+		meta = (collected_relics[relic_id] as Dictionary).duplicate(true)
+	relic_inspect_requested.emit(relic_id, meta)
+	return true
+
+
+func drop_latest_item(room_id: StringName, world_pos: Vector2) -> Dictionary:
+	return drop_selected_item(room_id, world_pos)
+
+
+func drop_selected_item(room_id: StringName, world_pos: Vector2) -> Dictionary:
+	if room_id == &"":
+		return {}
+
+	_prune_carried_stack()
+	var chosen: Dictionary = {}
+	if not carried_item_stack.is_empty():
+		var idx: int = clampi(selected_item_index, 0, carried_item_stack.size() - 1)
+		chosen = carried_item_stack[idx]
+		carried_item_stack.remove_at(idx)
+		if carried_item_stack.is_empty():
+			selected_item_index = -1
+		else:
+			selected_item_index = clampi(idx, 0, carried_item_stack.size() - 1)
+
+	# Fallback if state was populated directly without stack (e.g. legacy save or test).
+	if chosen.is_empty():
+		if has_quantum_key:
+			chosen = {"type": &"quantum_key", "id": &"s2_ruins_quantum_key", "meta": {}}
+		elif has_access_module:
+			chosen = {"type": &"access_module", "id": &"s2_outpost_access_module", "meta": {}}
+		elif not collected_documents.is_empty():
+			var last_doc_key: Variant = collected_documents.keys()[collected_documents.size() - 1]
+			var doc_sn: StringName = StringName(String(last_doc_key))
+			var doc_info: Dictionary = collected_documents[last_doc_key] as Dictionary
+			chosen = {
+				"type": &"data_document",
+				"id": doc_sn,
+				"meta": {
+					"title": String(doc_info.get("title", "Registro de Dados")),
+					"doi": String(doc_info.get("doi", "")),
+				},
+			}
+		elif not collected_relics.is_empty():
+			var last_rel_key: Variant = collected_relics.keys()[collected_relics.size() - 1]
+			var rel_sn: StringName = StringName(String(last_rel_key))
+			chosen = {
+				"type": &"narrative_relic",
+				"id": rel_sn,
+				"meta": (collected_relics[last_rel_key] as Dictionary).duplicate(true),
+			}
+		elif not collected_memories.is_empty():
+			var last_mem: StringName = collected_memories[collected_memories.size() - 1]
+			chosen = {
+				"type": &"false_memory",
+				"id": last_mem,
+				"meta": {"text": String(collected_memory_texts.get(last_mem, "Fragmento de Memória recuperado."))},
+			}
+
+	if chosen.is_empty():
+		return {}
+
+	var item_type: StringName = StringName(String(chosen["type"]))
+	var item_id: StringName = StringName(String(chosen["id"]))
+	var meta: Dictionary = (chosen.get("meta", {}) as Dictionary).duplicate(true)
+
+	match item_type:
+		&"quantum_key":
+			has_quantum_key = false
+		&"access_module":
+			has_access_module = false
+		&"data_document":
+			collected_documents.erase(item_id)
+		&"narrative_relic":
+			collected_relics.erase(item_id)
+		&"false_memory":
+			collected_memories.erase(item_id)
+
+	var drop_entry: Dictionary = {
+		"type": item_type,
+		"id": item_id,
+		"room_id": room_id,
+		"x": world_pos.x,
+		"y": world_pos.y,
+		"meta": meta,
+	}
+	dropped_items[item_id] = drop_entry
+	inventory_changed.emit()
+	_emit_selected_item_changed()
+	item_dropped.emit(drop_entry)
+	return drop_entry
+
+
+func sync_selection_after_load() -> void:
+	_prune_carried_stack()
+	inventory_changed.emit()
+	_emit_selected_item_changed()
+
+
+func _push_carried_item(item_type: StringName, item_id: StringName, meta: Dictionary) -> void:
+	for i: int in range(carried_item_stack.size() - 1, -1, -1):
+		var cur: Dictionary = carried_item_stack[i]
+		if StringName(String(cur.get("type", ""))) == item_type and StringName(String(cur.get("id", ""))) == item_id:
+			carried_item_stack.remove_at(i)
+	carried_item_stack.append({
+		"type": item_type,
+		"id": item_id,
+		"meta": meta.duplicate(true),
+	})
+	selected_item_index = carried_item_stack.size() - 1
+
+
+func _prune_carried_stack() -> void:
+	for i: int in range(carried_item_stack.size() - 1, -1, -1):
+		var cur: Dictionary = carried_item_stack[i]
+		var c_type: StringName = StringName(String(cur.get("type", "")))
+		var c_id: StringName = StringName(String(cur.get("id", "")))
+		if not _is_carried_entry_valid(c_type, c_id):
+			carried_item_stack.remove_at(i)
+			if selected_item_index >= i:
+				selected_item_index -= 1
+	if carried_item_stack.is_empty():
+		selected_item_index = -1
+	else:
+		selected_item_index = clampi(selected_item_index, 0, carried_item_stack.size() - 1)
+
+
+func _emit_selected_item_changed() -> void:
+	var sel: Dictionary = {}
+	if selected_item_index >= 0 and selected_item_index < carried_item_stack.size():
+		sel = carried_item_stack[selected_item_index].duplicate(true)
+	selected_item_changed.emit(sel, selected_item_index, carried_item_stack.size())
+
+
+func _is_carried_entry_valid(item_type: StringName, item_id: StringName) -> bool:
+	match item_type:
+		&"quantum_key":
+			return has_quantum_key
+		&"access_module":
+			return has_access_module
+		&"data_document":
+			return collected_documents.has(item_id)
+		&"narrative_relic":
+			return collected_relics.has(item_id)
+		&"false_memory":
+			return collected_memories.has(item_id)
+	return false
 
 
 func set_mechanism_state(
@@ -306,13 +716,21 @@ func reset_state(new_seed: int = -1) -> void:
 	mobs_converted = 0
 	total_surface_mobs = 0
 	has_quantum_key = false
+	has_access_module = false
 	truth_discovered = false
 	collected_memories.clear()
+	collected_memory_texts.clear()
 	collected_documents.clear()
+	collected_relics.clear()
+	carried_item_stack.clear()
+	selected_item_index = -1
+	dropped_items.clear()
 	opened_doors.clear()
 	mechanism_states.clear()
 	terminal_states.clear()
 	capsule_states.clear()
 	triggered_signs.clear()
 	converted_mobs.clear()
+	surface_quota_mob_ids.clear()
+	surface_quota_room_map.clear()
 	active_ending = EndingType.NONE

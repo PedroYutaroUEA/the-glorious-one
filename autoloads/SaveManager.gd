@@ -61,10 +61,16 @@ func _ready() -> void:
 func _connect_autosave_signals() -> void:
 	if not GameState.quantum_key_acquired.is_connected(_on_quantum_key_acquired):
 		GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
+	if not GameState.access_module_acquired.is_connected(_on_access_module_acquired):
+		GameState.access_module_acquired.connect(_on_access_module_acquired)
 	if not GameState.document_collected.is_connected(_on_document_collected):
 		GameState.document_collected.connect(_on_document_collected)
+	if not GameState.relic_collected.is_connected(_on_relic_collected):
+		GameState.relic_collected.connect(_on_relic_collected)
 	if not GameState.false_memory_collected.is_connected(_on_false_memory_collected):
 		GameState.false_memory_collected.connect(_on_false_memory_collected)
+	if not GameState.item_dropped.is_connected(_on_item_dropped):
+		GameState.item_dropped.connect(_on_item_dropped)
 	if not GameState.rsa_terminal_interacted.is_connected(_on_rsa_terminal_interacted):
 		GameState.rsa_terminal_interacted.connect(_on_rsa_terminal_interacted)
 	if not GameState.mob_converted.is_connected(_on_mob_converted):
@@ -238,12 +244,50 @@ func build_save_payload() -> Dictionary:
 	for mem_id: StringName in GameState.collected_memories:
 		memories_out.append(String(mem_id))
 
+	var memory_texts_out: Dictionary = {}
+	for mk: Variant in GameState.collected_memory_texts.keys():
+		memory_texts_out[String(mk)] = String(GameState.collected_memory_texts[mk])
+
+	var carried_out: Array[Dictionary] = []
+	for item_entry: Dictionary in GameState.carried_item_stack:
+		carried_out.append({
+			"type": String(item_entry.get("type", "")),
+			"id": String(item_entry.get("id", "")),
+			"meta": (item_entry.get("meta", {}) as Dictionary).duplicate(true),
+		})
+
+	var dropped_out: Dictionary = {}
+	for drop_key: Variant in GameState.dropped_items.keys():
+		var d_val: Variant = GameState.dropped_items[drop_key]
+		if typeof(d_val) == TYPE_DICTIONARY:
+			var dd: Dictionary = d_val as Dictionary
+			dropped_out[String(drop_key)] = {
+				"type": String(dd.get("type", "")),
+				"id": String(dd.get("id", String(drop_key))),
+				"room_id": String(dd.get("room_id", "")),
+				"x": float(dd.get("x", 0.0)),
+				"y": float(dd.get("y", 0.0)),
+				"meta": (dd.get("meta", {}) as Dictionary).duplicate(true),
+			}
+
 	var documents_out: Dictionary = {}
 	for doc_key: Variant in GameState.collected_documents.keys():
 		var info: Dictionary = GameState.collected_documents[doc_key] as Dictionary
 		documents_out[String(doc_key)] = {
 			"title": String(info.get("title", "")),
 			"doi": String(info.get("doi", "")),
+		}
+
+	var relics_out: Dictionary = {}
+	for rel_key: Variant in GameState.collected_relics.keys():
+		var r_info: Dictionary = GameState.collected_relics[rel_key] as Dictionary
+		relics_out[String(rel_key)] = {
+			"title": String(r_info.get("title", "")),
+			"guide_caption": String(r_info.get("guide_caption", "")),
+			"truth_caption": String(r_info.get("truth_caption", "")),
+			"icon_path": String(r_info.get("icon_path", "")),
+			"art_path": String(r_info.get("art_path", "")),
+			"frames_path": String(r_info.get("frames_path", "")),
 		}
 
 	var opened_doors_out: Dictionary = {}
@@ -307,10 +351,16 @@ func build_save_payload() -> Dictionary:
 			"mobs_converted": int(GameState.mobs_converted),
 			"total_surface_mobs": int(GameState.total_surface_mobs),
 			"has_quantum_key": bool(GameState.has_quantum_key),
+			"has_access_module": bool(GameState.has_access_module),
 			"truth_discovered": bool(GameState.truth_discovered),
 			"active_ending": String(ENDING_NAMES.get(GameState.active_ending, "NONE")),
 			"collected_memories": memories_out,
+			"collected_memory_texts": memory_texts_out,
 			"collected_documents": documents_out,
+			"collected_relics": relics_out,
+			"carried_item_stack": carried_out,
+			"selected_item_index": int(GameState.selected_item_index),
+			"dropped_items": dropped_out,
 			"opened_doors": opened_doors_out,
 			"mechanism_states": mechanisms_out,
 			"terminal_states": terminals_out,
@@ -436,12 +486,16 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 				"doi": String(d_dict.get("doi", "")),
 			}
 
+	var norm_relics: Dictionary = _normalize_relics_map(gs_dict.get("collected_relics", {}))
 	var norm_doors: Dictionary = _normalize_bool_map(gs_dict.get("opened_doors", {}))
 	var norm_mechs: Dictionary = _normalize_bool_map(gs_dict.get("mechanism_states", {}))
 	var norm_signs: Dictionary = _normalize_bool_map(gs_dict.get("triggered_signs", {}))
 	var norm_terminals: Dictionary = _normalize_string_name_map(gs_dict.get("terminal_states", {}))
 	var norm_capsules: Dictionary = _normalize_string_name_map(gs_dict.get("capsule_states", {}))
 	var norm_converted_mobs: Dictionary = _normalize_converted_mobs_map(gs_dict.get("converted_mobs", {}))
+	var norm_mem_texts: Dictionary = _normalize_string_map(gs_dict.get("collected_memory_texts", {}))
+	var norm_carried: Array[Dictionary] = _normalize_carried_stack(gs_dict.get("carried_item_stack", []))
+	var norm_dropped: Dictionary = _normalize_dropped_items_map(gs_dict.get("dropped_items", {}))
 	var norm_sentries: Dictionary = _normalize_sentries_map(root.get("sentries", {}))
 
 	var hint_raw: Variant = guide_dict.get("directional_hint", {})
@@ -475,10 +529,16 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 			"mobs_converted": maxi(int(round(float(gs_dict.get("mobs_converted", 0)))), 0),
 			"total_surface_mobs": maxi(int(round(float(gs_dict.get("total_surface_mobs", 0)))), 0),
 			"has_quantum_key": bool(gs_dict.get("has_quantum_key", false)),
+			"has_access_module": bool(gs_dict.get("has_access_module", false)),
 			"truth_discovered": bool(gs_dict.get("truth_discovered", false)),
 			"active_ending": _parse_ending_type(gs_dict.get("active_ending", "NONE")),
 			"collected_memories": norm_memories,
+			"collected_memory_texts": norm_mem_texts,
 			"collected_documents": norm_docs,
+			"collected_relics": norm_relics,
+			"carried_item_stack": norm_carried,
+			"selected_item_index": int(round(float(gs_dict.get("selected_item_index", -1)))),
+			"dropped_items": norm_dropped,
 			"opened_doors": norm_doors,
 			"mechanism_states": norm_mechs,
 			"terminal_states": norm_terminals,
@@ -512,6 +572,7 @@ func apply_autoload_state(data: Dictionary) -> void:
 	GameState.mobs_converted = int(gs_data["mobs_converted"])
 	GameState.total_surface_mobs = int(gs_data["total_surface_mobs"])
 	GameState.has_quantum_key = bool(gs_data["has_quantum_key"])
+	GameState.has_access_module = bool(gs_data.get("has_access_module", false))
 	GameState.truth_discovered = bool(gs_data["truth_discovered"])
 	GameState.active_ending = gs_data["active_ending"] as GameState.EndingType
 
@@ -519,7 +580,17 @@ func apply_autoload_state(data: Dictionary) -> void:
 	for mem_sn: StringName in (gs_data["collected_memories"] as Array[StringName]):
 		GameState.collected_memories.append(mem_sn)
 
+	GameState.collected_memory_texts = (gs_data.get("collected_memory_texts", {}) as Dictionary).duplicate(true)
 	GameState.collected_documents = (gs_data["collected_documents"] as Dictionary).duplicate(true)
+	GameState.collected_relics = (gs_data.get("collected_relics", {}) as Dictionary).duplicate(true)
+	GameState.carried_item_stack.clear()
+	var carried_loaded: Variant = gs_data.get("carried_item_stack", [])
+	if typeof(carried_loaded) == TYPE_ARRAY:
+		for ce: Variant in (carried_loaded as Array):
+			if typeof(ce) == TYPE_DICTIONARY:
+				GameState.carried_item_stack.append((ce as Dictionary).duplicate(true))
+	GameState.selected_item_index = int(gs_data.get("selected_item_index", GameState.carried_item_stack.size() - 1))
+	GameState.dropped_items = (gs_data.get("dropped_items", {}) as Dictionary).duplicate(true)
 	GameState.opened_doors = (gs_data["opened_doors"] as Dictionary).duplicate(true)
 	GameState.mechanism_states = (gs_data["mechanism_states"] as Dictionary).duplicate(true)
 	GameState.terminal_states = (gs_data["terminal_states"] as Dictionary).duplicate(true)
@@ -613,12 +684,24 @@ func _on_quantum_key_acquired() -> void:
 	request_autosave(&"quantum_key")
 
 
+func _on_access_module_acquired() -> void:
+	request_autosave(&"access_module")
+
+
 func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _total: int) -> void:
 	request_autosave(&"document_collected")
 
 
+func _on_relic_collected(_relic_id: StringName, _relic_data: Dictionary, _total: int) -> void:
+	request_autosave(&"relic_collected")
+
+
 func _on_false_memory_collected(_memory_id: StringName, _total_collected: int) -> void:
 	request_autosave(&"false_memory_collected")
+
+
+func _on_item_dropped(_entry: Dictionary) -> void:
+	request_autosave(&"item_dropped")
 
 
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, _has_key: bool) -> void:
@@ -658,6 +741,89 @@ func _normalize_string_name_map(raw: Variant) -> Dictionary:
 		var sn: StringName = StringName(String(k))
 		if sn != &"":
 			out[sn] = StringName(String((raw as Dictionary)[k]))
+	return out
+
+
+func _normalize_string_map(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for k: Variant in (raw as Dictionary).keys():
+		var sn: StringName = StringName(String(k))
+		if sn != &"":
+			out[sn] = String((raw as Dictionary)[k])
+	return out
+
+
+func _normalize_relics_map(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for k: Variant in (raw as Dictionary).keys():
+		var sn: StringName = StringName(String(k))
+		var val: Variant = (raw as Dictionary)[k]
+		if sn == &"" or typeof(val) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = val as Dictionary
+		out[sn] = {
+			"title": String(d.get("title", "Artefato de Alpha-5")),
+			"guide_caption": String(d.get("guide_caption", "")),
+			"truth_caption": String(d.get("truth_caption", "")),
+			"icon_path": String(d.get("icon_path", "")),
+			"art_path": String(d.get("art_path", "")),
+			"frames_path": String(d.get("frames_path", "")),
+		}
+	return out
+
+
+func _normalize_carried_stack(raw: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for item: Variant in (raw as Array):
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = item as Dictionary
+		var t_sn: StringName = StringName(String(d.get("type", "")))
+		var id_sn: StringName = StringName(String(d.get("id", "")))
+		if t_sn == &"" or id_sn == &"":
+			continue
+		var meta_raw: Variant = d.get("meta", {})
+		var meta_dict: Dictionary = (meta_raw as Dictionary).duplicate(true) if typeof(meta_raw) == TYPE_DICTIONARY else {}
+		out.append({
+			"type": t_sn,
+			"id": id_sn,
+			"meta": meta_dict,
+		})
+	return out
+
+
+func _normalize_dropped_items_map(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for k: Variant in (raw as Dictionary).keys():
+		var val: Variant = (raw as Dictionary)[k]
+		if typeof(val) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = val as Dictionary
+		var t_sn: StringName = StringName(String(d.get("type", "")))
+		var id_sn: StringName = StringName(String(d.get("id", String(k))))
+		var room_sn: StringName = StringName(String(d.get("room_id", "")))
+		if t_sn == &"" or id_sn == &"" or room_sn == &"":
+			continue
+		if not (_is_numeric(d.get("x", null)) and _is_numeric(d.get("y", null))):
+			continue
+		var meta_raw: Variant = d.get("meta", {})
+		var meta_dict: Dictionary = (meta_raw as Dictionary).duplicate(true) if typeof(meta_raw) == TYPE_DICTIONARY else {}
+		out[id_sn] = {
+			"type": t_sn,
+			"id": id_sn,
+			"room_id": room_sn,
+			"x": float(d["x"]),
+			"y": float(d["y"]),
+			"meta": meta_dict,
+		}
 	return out
 
 
@@ -740,6 +906,12 @@ func _normalize_player_dict(raw: Variant) -> Dictionary:
 		out["hurt_shock_timer"] = maxf(float(d["hurt_shock_timer"]), 0.0)
 	if d.has("invuln_timer") and _is_numeric(d["invuln_timer"]):
 		out["invuln_timer"] = maxf(float(d["invuln_timer"]), 0.0)
+	if d.has("pulse_energy") and _is_numeric(d["pulse_energy"]):
+		out["pulse_energy"] = maxf(float(d["pulse_energy"]), 0.0)
+	if d.has("pulse_energy_regen_timer") and _is_numeric(d["pulse_energy_regen_timer"]):
+		out["pulse_energy_regen_timer"] = maxf(float(d["pulse_energy_regen_timer"]), 0.0)
+	if d.has("pulse_damage_lock_timer") and _is_numeric(d["pulse_damage_lock_timer"]):
+		out["pulse_damage_lock_timer"] = maxf(float(d["pulse_damage_lock_timer"]), 0.0)
 	return out
 
 
@@ -765,6 +937,8 @@ func _normalize_director_dict(raw: Variant) -> Dictionary:
 		"conversion_praise_sent": bool(d.get("conversion_praise_sent", false)),
 		"night_warning_sent": bool(d.get("night_warning_sent", false)),
 		"pending_hunger_timer": float(d.get("pending_hunger_timer", -1.0)),
+		"forbidden_nag_timer": maxf(float(d.get("forbidden_nag_timer", 26.0)), 1.0),
+		"forbidden_nag_index": maxi(int(round(float(d.get("forbidden_nag_index", 0)))), 0),
 	}
 
 

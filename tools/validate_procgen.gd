@@ -333,23 +333,32 @@ func _run_main_scene_procgen_mockups_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	var expected_rooms: Array[StringName] = [&"proc_cave", &"proc_shaft", &"proc_surface", &"proc_ruins"]
+	var expected_rooms: Array[StringName] = [
+		&"s1_cave",
+		&"s1_shaft",
+		&"s2_surface_west",
+		&"s2_surface_central",
+		&"s2_surface_east",
+		&"s2_ruins_detour",
+		&"s2_ruins_depths",
+	]
 	for room_id: StringName in expected_rooms:
 		var r: BaseRoom = main._rooms.get(room_id, null) as BaseRoom
 		_assert(r != null and r.use_procedural_gen, "main.tscn contains procedural room %s" % String(room_id))
 		if r == null:
 			continue
 		_assert(r.terrain_layer.get_used_cells().size() > 0, "%s TerrainLayer populated in main.tscn" % String(room_id))
-		_assert(r.entities_container.get_child_count() > 0, "%s spawned real entities in main.tscn" % String(room_id))
+		if room_id != &"s1_shaft":
+			_assert(r.entities_container.get_child_count() > 0, "%s spawned real entities in main.tscn" % String(room_id))
 
 		main._transition_cooldown = 0.0
 		main._enter_room(r, r.get_spawn_position(&"default"), true)
 		await get_tree().process_frame
-		_assert(GameState.current_room_id == room_id, "Entered procedural mockup %s" % String(room_id))
+		_assert(GameState.current_room_id == room_id, "Entered procedural room %s" % String(room_id))
 
-		if room_id == &"proc_ruins":
-			var qkey_node: Node = r.entities_container.get_node_or_null(^"ProcQuantumKey")
-			_assert(qkey_node != null, "RoomProcRuins has QuantumKey entity spawned")
+		if room_id == &"s2_ruins_detour":
+			var qkey_node: Node = r.entities_container.get_node_or_null(^"RuinsQuantumKey")
+			_assert(qkey_node != null, "RoomS2RuinsDetour has QuantumKey entity spawned")
 
 		var old_seed: int = int(main._proc_room_seeds.get(room_id, 0))
 		main._reseed_active_procgen_room()

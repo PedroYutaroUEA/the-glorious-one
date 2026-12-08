@@ -42,9 +42,13 @@ func get_interaction_prompt() -> String:
 		TerminalState.OFF:
 			return "[E] Terminal RSA (Desligado)"
 		TerminalState.ACTIVE:
-			if GameState.has_quantum_key:
+			if GameState.can_decrypt_rsa_terminal():
 				return "[E] Decriptar Terminal RSA"
-			return "[E] Terminal RSA (Requer Chave Quântica)"
+			if not GameState.has_quantum_key and GameState.get_collected_document_count() <= 0:
+				return "[E] Terminal RSA (Requer Chave Quântica + Pendrive DOI)"
+			if not GameState.has_quantum_key:
+				return "[E] Terminal RSA (Requer Chave Quântica)"
+			return "[E] Terminal RSA (Requer Pendrive DOI Principal)"
 		TerminalState.DECRYPTED:
 			return "[E] Ler Dossiê RSA"
 	return super.get_interaction_prompt()
@@ -57,10 +61,19 @@ func _on_interact(_actor: Node2D) -> void:
 			GuideManager.push_message("Terminal sem energia — restaure o circuito.", GuideManager.MessageType.HINT, 2.5)
 			print("[RSATerminal] Offline: ", get_persistent_id())
 		TerminalState.ACTIVE:
-			if not GameState.has_quantum_key:
+			if not GameState.can_decrypt_rsa_terminal():
 				GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"active")
-				GuideManager.push_warning("ACESSO NEGADO: Criptografia RSA ativa. Chave Quântica necessária.", 3.0)
-				print("[RSATerminal] Access denied (no Quantum Key): ", get_persistent_id())
+				var missing_msg: String = (
+					"ACESSO NEGADO: Requer Chave Quântica (Ruínas) e Pendrive DOI (Galeria de Drenagem)."
+					if not GameState.has_quantum_key and GameState.get_collected_document_count() <= 0
+					else (
+						"ACESSO NEGADO: Chave Quântica ausente (Ruínas Subterrâneas)."
+						if not GameState.has_quantum_key
+						else "ACESSO NEGADO: Pendrive DOI Principal ausente (Galeria de Drenagem)."
+					)
+				)
+				GuideManager.push_warning(missing_msg, 3.5)
+				print("[RSATerminal] Access denied (requirements unmet): ", get_persistent_id())
 				return
 			current_state = TerminalState.DECRYPTED
 			GameState.set_terminal_state(get_persistent_id(), &"decrypted")
@@ -69,7 +82,7 @@ func _on_interact(_actor: Node2D) -> void:
 			state_changed.emit(current_state)
 			decrypted.emit(get_persistent_id(), dossier_doi)
 			GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"decrypted")
-			print("[RSATerminal] DECRYPTED: ", dossier_title, " | DOI: ", dossier_doi, " (CRT screen deferred to 2.6)")
+			print("[RSATerminal] DECRYPTED: ", dossier_title, " | DOI: ", dossier_doi)
 		TerminalState.DECRYPTED:
 			GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"decrypted")
 			print("[RSATerminal] Reading decrypted dossier: ", dossier_title, " | DOI: ", dossier_doi)

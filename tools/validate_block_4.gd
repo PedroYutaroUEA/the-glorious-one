@@ -1,0 +1,890 @@
+extends Node
+
+const TEST_SAVE_PATH: String = "user://test_block_4_save.json"
+const TEST_SETTINGS_PATH: String = "user://test_block_4_settings.cfg"
+
+const EXPECTED_CAMPAIGN_ROOMS: Array[StringName] = [
+	&"s1_capsule",
+	&"s1_cave",
+	&"s1_shaft",
+	&"s2_surface_west",
+	&"s2_surface_central",
+	&"s2_surface_east",
+	&"s2_surface_outpost",
+	&"s2_ruins_detour",
+	&"s2_ruins_depths",
+	&"s3_bunker_corridor",
+	&"s3_bunker_vault",
+]
+
+var _failures: Array[String] = []
+var _orig_save_path: String = ""
+var _orig_settings_path: String = ""
+var _orig_allow_embedded: bool = false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	call_deferred(&"_run")
+
+
+func _assert(cond: bool, msg: String) -> void:
+	if not cond:
+		_failures.append(msg)
+		printerr("[FAIL] ", msg)
+	else:
+		print("[PASS] ", msg)
+
+
+func _make_key_event(keycode: Key) -> InputEventKey:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = keycode
+	ev.physical_keycode = keycode
+	ev.pressed = true
+	ev.echo = false
+	return ev
+
+
+func _cleanup_test_files() -> void:
+	for p: String in [TEST_SAVE_PATH, TEST_SAVE_PATH + ".tmp", TEST_SETTINGS_PATH]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
+func _run() -> void:
+	_orig_save_path = SaveManager.save_file_path
+	_orig_settings_path = SaveManager.settings_file_path
+	_orig_allow_embedded = SaveManager.allow_autosave_when_embedded
+
+	SaveManager.save_file_path = TEST_SAVE_PATH
+	SaveManager.settings_file_path = TEST_SETTINGS_PATH
+	SaveManager.allow_autosave_when_embedded = true
+	_cleanup_test_files()
+
+	await _test_campaign_graph_and_dev_gating()
+	await _test_item_drop_persistence_and_pulse_energy()
+	await _test_multi_seed_quota_and_procgen_invariants()
+	await _test_pre_truth_water_respawn_and_ending_two()
+	await _test_ending_one_retreat_and_ending_three_confront()
+
+	_cleanup_test_files()
+	SaveManager.save_file_path = _orig_save_path
+	SaveManager.settings_file_path = _orig_settings_path
+	SaveManager.allow_autosave_when_embedded = _orig_allow_embedded
+	SaveManager.set_suppress_autosave(false)
+	SaveManager.load_settings()
+	SaveManager.apply_settings()
+
+	if _failures.is_empty():
+		print("ALL_BLOCK4_VALIDATIONS_PASSED")
+		get_tree().quit(0)
+	else:
+		printerr("BLOCK4_VALIDATION_FAILED (%d failures)" % _failures.size())
+		get_tree().quit(1)
+
+
+func _trigger_transition(main: WorldController, from_room: BaseRoom, transition_name: StringName) -> void:
+	var tr: RoomTransition = from_room.transitions_container.get_node_or_null(NodePath(String(transition_name))) as RoomTransition
+	_assert(tr != null and tr.enabled and tr.target_room_id != &"", "Transition %s.%s enabled" % [String(from_room.room_id), String(transition_name)])
+	if tr == null:
+		return
+	main._transition_cooldown = 0.0
+	main._on_room_transition_triggered(from_room, tr, main._player)
+	await get_tree().create_timer(0.32).timeout
+	await get_tree().process_frame
+
+
+func _collect_surface_mobs(main: WorldController) -> Array[MobBase]:
+	var mobs: Array[MobBase] = []
+	for rid: StringName in [&"s2_surface_west", &"s2_surface_central", &"s2_surface_east", &"s2_surface_outpost"]:
+		var r: BaseRoom = main._rooms.get(rid, null) as BaseRoom
+		if r == null:
+			continue
+		for child: Node in r.entities_container.get_children():
+			var m: MobBase = child as MobBase
+			if m != null:
+				mobs.append(m)
+	return mobs
+
+
+func _test_campaign_graph_and_dev_gating() -> void:
+	SaveManager.prepare_new_game(true)
+
+	# Invariant: GameState.SectorId enum preserved
+	_assert(
+		int(GameState.SectorId.CAPSULE) == 0
+		and int(GameState.SectorId.SURFACE) == 1
+		and int(GameState.SectorId.CAVES_RUINS) == 2
+		and int(GameState.SectorId.HIDDEN_TERMINAL) == 3,
+		"GameState.SectorId enum values preserved (0..3)"
+	)
+
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	_assert(main_packed != null, "res://scenes/main.tscn instantiable directly without MainMenu")
+	if main_packed == null:
+		return
+
+	var main: WorldController = main_packed.instantiate() as WorldController
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var ending_screen: EndingScreen = main.get_node(^"EndingScreen") as EndingScreen
+	_assert(ending_screen != null and ending_screen.layer == 20 and not ending_screen.auto_listen_game_state, "EndingScreen mounted at layer=20 with auto_listen_game_state=false")
+
+	# Verify exact 11 campaign rooms & pairwise non-overlapping bounds
+	_assert(main._rooms.size() == 11, "Campaign graph has exactly 11 rooms (got %d)" % main._rooms.size())
+	var bounds_list: Array[Rect2] = []
+	for rid: StringName in EXPECTED_CAMPAIGN_ROOMS:
+		var r: BaseRoom = main._rooms.get(rid, null) as BaseRoom
+		_assert(r != null, "Campaign room registered: %s" % String(rid))
+		if r != null:
+			bounds_list.append(r.get_world_bounds())
+	var any_overlap: bool = false
+	for i: int in range(bounds_list.size()):
+		for j: int in range(i + 1, bounds_list.size()):
+			if bounds_list[i].intersects(bounds_list[j]):
+				any_overlap = true
+	_assert(not any_overlap, "All 11 campaign rooms have non-overlapping world bounds")
+
+	# Verify strict Ending 3 unique artifact tree (ZERO duplicates across entire world) + 4 unique relics
+	var qkey_count: int = 0
+	var access_count: int = 0
+	var doc_count: int = 0
+	var relic_count: int = 0
+	for r_val: Variant in main._rooms.values():
+		var rr: BaseRoom = r_val as BaseRoom
+		if rr == null or rr.entities_container == null:
+			continue
+		for child: Node in rr.entities_container.get_children():
+			if child is QuantumKey:
+				qkey_count += 1
+			elif child is AccessModule:
+				access_count += 1
+			elif child is DataDocument:
+				doc_count += 1
+			elif child is NarrativeRelic:
+				relic_count += 1
+	_assert(
+		qkey_count == 1 and access_count == 1 and doc_count == 1 and relic_count == 4,
+		"World artifact tree has zero duplicates (Key=%d, Access=%d, Doc=%d, Relics=%d)" % [qkey_count, access_count, doc_count, relic_count]
+	)
+
+	_assert(GameState.current_room_id == &"s1_capsule", "Campaign boots in s1_capsule")
+
+	# Verify slower pacing invariants (day/night cycle and health recovery)
+	var player_ref: Player = main.get_node(^"Player") as Player
+	_assert(TimeManager.cycle_duration_sec >= 360.0, "TimeManager cycle slowed (%.0fs >= 360s)" % TimeManager.cycle_duration_sec)
+	_assert(player_ref.dry_regen_delay_sec >= 5.0 and player_ref.health_regen_rate <= 6.0, "Player health recovery slowed (delay=%.1fs, rate=%.1f HP/s)" % [player_ref.dry_regen_delay_sec, player_ref.health_regen_rate])
+
+	# Verify DEV_MODE_ENABLED == false blocks [Tab], [B], [1], [2], [3], [P], [R] while [Q] and [F3] remain active
+	_assert(not main.dev_mode_enabled and not WorldController.DEV_MODE_ENABLED, "DEV_MODE_ENABLED defaults to false")
+	var debug_canvas: CanvasLayer = main.get_node(^"DebugCanvas") as CanvasLayer
+	var parallax: SectorParallax = main.get_node(^"SectorParallax") as SectorParallax
+	var guide_hud: GuideHUD = main.get_node(^"GuideHUD") as GuideHUD
+
+	main._unhandled_input(_make_key_event(KEY_TAB))
+	await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s1_capsule", "[Tab] blocked when dev_mode_enabled == false")
+
+	main._unhandled_input(_make_key_event(KEY_B))
+	await get_tree().process_frame
+	_assert(GuideManager.current_mode != GuideManager.GuideMode.HOSTILE, "[B] blocked when dev_mode_enabled == false")
+
+	var prev_climate: String = parallax.current_climate_label
+	main._unhandled_input(_make_key_event(KEY_2))
+	main._unhandled_input(_make_key_event(KEY_3))
+	main._unhandled_input(_make_key_event(KEY_1))
+	await get_tree().process_frame
+	_assert(parallax.current_climate_label == prev_climate and not TimeManager.is_night(), "[1]/[2]/[3] climate overrides blocked when dev_mode_enabled == false")
+
+	var ent_count_before_p: int = main._active_room.entities_container.get_child_count()
+	main._unhandled_input(_make_key_event(KEY_P))
+	await get_tree().process_frame
+	_assert(main._active_room.entities_container.get_child_count() == ent_count_before_p, "[P] test projectile blocked when dev_mode_enabled == false")
+
+	var dbg_before: bool = debug_canvas.visible
+	main._unhandled_input(_make_key_event(KEY_F3))
+	_assert(debug_canvas.visible != dbg_before, "[F3] DebugCanvas toggle still works when dev_mode_enabled == false")
+	main._unhandled_input(_make_key_event(KEY_F3))
+
+	main._unhandled_input(_make_key_event(KEY_Q))
+	await get_tree().process_frame
+	_assert(guide_hud.is_dialog_visible(), "[Q] Guide evasion still works when dev_mode_enabled == false")
+
+	# Full 11-room traversal via RoomTransition + grounded [E] hatch PortalDetour (forward & reverse)
+	var r_cap: BaseRoom = main._rooms[&"s1_capsule"] as BaseRoom
+	var r_cave: BaseRoom = main._rooms[&"s1_cave"] as BaseRoom
+	var r_shaft: BaseRoom = main._rooms[&"s1_shaft"] as BaseRoom
+	var r_sw: BaseRoom = main._rooms[&"s2_surface_west"] as BaseRoom
+	var r_sc: BaseRoom = main._rooms[&"s2_surface_central"] as BaseRoom
+	var r_se: BaseRoom = main._rooms[&"s2_surface_east"] as BaseRoom
+	var r_outpost: BaseRoom = main._rooms[&"s2_surface_outpost"] as BaseRoom
+	var r_ruins: BaseRoom = main._rooms[&"s2_ruins_detour"] as BaseRoom
+	var r_depths: BaseRoom = main._rooms[&"s2_ruins_depths"] as BaseRoom
+	var r_corr: BaseRoom = main._rooms[&"s3_bunker_corridor"] as BaseRoom
+	var r_bunker: BaseRoom = main._rooms[&"s3_bunker_vault"] as BaseRoom
+
+	# 1. s1_capsule -> s1_cave
+	_assert(r_cap.entities_container.get_node_or_null(^"WakeCapsule") != null, "s1_capsule has WakeCapsule")
+	await _trigger_transition(main, r_cap, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s1_cave", "RoomTransition s1_capsule -> s1_cave")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S1_BG_V2, "s1_cave uses BG variant TEX_S1_BG_V2")
+	_assert(r_cave.hazard_layer.get_used_cells().size() > 0, "s1_cave has water pool")
+	_assert(r_cave.entities_container.get_node_or_null(^"RelicChassisPlate") != null, "s1_cave spawns RelicChassisPlate")
+	var cave_sensor: PulseSensor = r_cave.entities_container.get_node_or_null(^"CavePulseSensor") as PulseSensor
+	var cave_door: BulkheadDoor = r_cave.entities_container.get_node_or_null(^"CaveExitBulkhead") as BulkheadDoor
+	_assert(cave_sensor != null and cave_door != null and cave_door.current_state == BulkheadDoor.DoorState.LOCKED, "s1_cave has PulseSensor + locked BulkheadDoor")
+	cave_sensor.receive_correction_pulse(cave_sensor.global_position)
+	_assert(cave_door.current_state == BulkheadDoor.DoorState.OPENING or cave_door.current_state == BulkheadDoor.DoorState.OPEN, "Pulsing s1_cave PulseSensor unlocks CaveExitBulkhead")
+
+	# 2. s1_cave -> s1_shaft
+	await _trigger_transition(main, r_cave, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s1_shaft", "RoomTransition s1_cave -> s1_shaft")
+	_assert(r_shaft.fg_profile == BaseRoom.FGProfile.FG_VERTICAL_SHAFT, "s1_shaft uses FG_VERTICAL_SHAFT")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S1_TALL_BG and parallax.mg_sprite.texture == SectorParallax.TEX_S1_TALL_MG, "s1_shaft uses seamless tall BG/MG textures")
+
+	# 3. s1_shaft -> s2_surface_west -> s2_surface_central -> s2_surface_east -> s2_surface_outpost -> return to central
+	await _trigger_transition(main, r_shaft, &"TransitionTop")
+	_assert(GameState.current_room_id == &"s2_surface_west", "RoomTransition s1_shaft -> s2_surface_west")
+	_assert(r_sw.fg_profile == BaseRoom.FGProfile.NONE and not r_sw.is_sheltered, "s2_surface_west open sky FGProfile.NONE")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S2_BG, "s2_surface_west uses TEX_S2_BG")
+	_assert(r_sw.entities_container.get_node_or_null(^"FalseMemoryS2") != null, "s2_surface_west has FalseMemoryS2")
+	_assert(r_sw.entities_container.get_node_or_null(^"RelicDrawing") != null, "s2_surface_west spawns RelicDrawing")
+	_assert(r_sw.transitions_container.get_node_or_null(^"TransitionDetour") == null, "s2_surface_west has no accidental auto-trigger TransitionDetour")
+
+	await _trigger_transition(main, r_sw, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s2_surface_central", "RoomTransition s2_surface_west -> s2_surface_central")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S2_BG_V2, "s2_surface_central uses BG variant TEX_S2_BG_V2")
+	_assert(r_sc.transitions_container.get_node_or_null(^"TransitionDetour") == null, "s2_surface_central has no accidental touch TransitionDetour")
+	_assert(r_sc.entities_container.get_node_or_null(^"WarningSignDetour") != null, "s2_surface_central has WarningSignDetour")
+
+	var detour_portal: RoomPortal = r_sc.entities_container.get_node_or_null(^"PortalDetour") as RoomPortal
+	_assert(detour_portal != null and detour_portal.is_in_group(&"interactable") and detour_portal.is_ground_hatch, "s2_surface_central exposes flush ground-hatch RoomPortal (is_ground_hatch=true)")
+	var hatch_on_solid_ground: bool = false
+	if detour_portal != null:
+		var hatch_tile_below: Vector2i = Vector2i(int(floorf(detour_portal.position.x / 16.0)), int(floorf(detour_portal.position.y / 16.0)))
+		hatch_on_solid_ground = (r_sc.terrain_layer.get_cell_source_id(hatch_tile_below) != -1)
+	_assert(hatch_on_solid_ground, "PortalDetour ground hatch rests directly on solid terrain tile (not floating in mid-air)")
+
+	var mobs_clear_of_portal: bool = true
+	if detour_portal != null:
+		for child: Node in r_sc.entities_container.get_children():
+			var m: MobBase = child as MobBase
+			if m != null and absf(m.position.x - detour_portal.position.x) < 70.0:
+				mobs_clear_of_portal = false
+	_assert(mobs_clear_of_portal, "s2_surface_central keeps mobs >= 70px horizontally away from PortalDetour")
+
+	await _trigger_transition(main, r_sc, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s2_surface_east", "RoomTransition s2_surface_central -> s2_surface_east")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S2_BG_V3, "s2_surface_east uses BG variant TEX_S2_BG_V3")
+
+	await _trigger_transition(main, r_se, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s2_surface_outpost", "RoomTransition s2_surface_east -> s2_surface_outpost")
+	var outpost_right: RoomTransition = r_outpost.transitions_container.get_node_or_null(^"TransitionRight") as RoomTransition
+	_assert(outpost_right == null or not outpost_right.enabled, "s2_surface_outpost east edge sealed (no TransitionRight)")
+	_assert(r_outpost.entities_container.get_node_or_null(^"OutpostAccessModule") != null, "s2_surface_outpost spawns unique AccessModule")
+	_assert(r_outpost.entities_container.get_node_or_null(^"RelicOrganicFruit") != null, "s2_surface_outpost spawns RelicOrganicFruit")
+
+	# Verify dynamic Guide compass: clear east + outpost + central mobs while west still has mobs -> central points WEST (zero ping-pong!)
+	for rid_clear: StringName in [&"s2_surface_outpost", &"s2_surface_east", &"s2_surface_central"]:
+		var rc_node: BaseRoom = main._rooms[rid_clear] as BaseRoom
+		for ch: Node in rc_node.entities_container.get_children():
+			var mob_c: MobBase = ch as MobBase
+			if mob_c != null:
+				mob_c.receive_correction_pulse(mob_c.global_position)
+	await get_tree().process_frame
+	await _trigger_transition(main, r_outpost, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_surface_east", "Return s2_surface_outpost -> s2_surface_east")
+	await _trigger_transition(main, r_se, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_surface_central", "Return s2_surface_east -> s2_surface_central")
+	var hint_after_east_clear: Dictionary = GuideManager.get_directional_hint_state()
+	_assert(
+		bool(hint_after_east_clear.get("active", false)) and float(hint_after_east_clear.get("dir_x", 0.0)) < -0.5,
+		"Dynamic Guide compass points WEST (never East ping-pong) once East & Outpost are cleared"
+	)
+
+	# 4. Explicit [E] ground hatch PortalDetour -> s2_ruins_detour -> s2_ruins_depths -> s3_bunker_corridor -> s3_bunker_vault
+	main._transition_cooldown = 0.0
+	if detour_portal != null:
+		detour_portal.interact(main._player)
+		await get_tree().create_timer(0.32).timeout
+		await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s2_ruins_detour", "Explicit [E] ground hatch transitions s2_surface_central -> s2_ruins_detour")
+	_assert(r_ruins.sector == GameState.SectorId.SURFACE and r_ruins.is_sheltered and r_ruins.fg_profile == BaseRoom.FGProfile.NONE, "s2_ruins_detour uses sheltered interior Setor 2 visuals")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S2_INTERIOR_BG and parallax.mg_sprite.texture == SectorParallax.TEX_S2_INTERIOR_MG, "s2_ruins_detour uses seamless interior BG/MG (zero sky seam)")
+	_assert(not GuideManager.is_offline, "Guide stays online in s2_ruins_detour for forbidden-detour warnings")
+	_assert(r_ruins.entities_container.get_node_or_null(^"RuinsQuantumKey") != null, "s2_ruins_detour spawns guaranteed QuantumKey")
+	_assert(r_ruins.entities_container.get_node_or_null(^"RelicOpticalLens") != null, "s2_ruins_detour spawns RelicOpticalLens")
+
+	await _trigger_transition(main, r_ruins, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s2_ruins_depths", "RoomTransition s2_ruins_detour -> s2_ruins_depths")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S2_INTERIOR_BG and parallax.mg_sprite.texture == SectorParallax.TEX_S2_INTERIOR_MG, "s2_ruins_depths uses seamless interior BG/MG")
+	_assert(r_depths.hazard_layer.get_used_cells().size() > 0, "s2_ruins_depths guarantees drainage water pool")
+	_assert(r_depths.entities_container.get_node_or_null(^"DepthsDoiDocument") != null, "s2_ruins_depths spawns the single unique DepthsDoiDocument")
+
+	await _trigger_transition(main, r_depths, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_bunker_corridor", "RoomTransition s2_ruins_depths -> s3_bunker_corridor")
+	_assert(GuideManager.is_offline and is_zero_approx(GuideManager.signal_integrity), "s3_bunker_corridor puts Guide OFFLINE (0% signal)")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S3_BG_V2, "s3_bunker_corridor uses BG variant TEX_S3_BG_V2")
+	var corr_sensor: PulseSensor = r_corr.entities_container.get_node_or_null(^"CorridorPulseSensor") as PulseSensor
+	var corr_door: BulkheadDoor = r_corr.entities_container.get_node_or_null(^"CorridorBulkhead") as BulkheadDoor
+	_assert(corr_sensor != null and corr_door != null and corr_door.requires_access_module, "s3_bunker_corridor has PulseSensor + AccessModule-gated BulkheadDoor")
+	if corr_sensor != null:
+		corr_sensor.receive_correction_pulse(corr_sensor.global_position)
+	_assert(corr_door != null and corr_door.current_state == BulkheadDoor.DoorState.LOCKED, "CorridorBulkhead stays LOCKED without AccessModule from East Outpost")
+	var access_node: AccessModule = r_outpost.entities_container.get_node_or_null(^"OutpostAccessModule") as AccessModule
+	if access_node != null:
+		access_node.interact(main._player)
+	_assert(corr_door != null and (corr_door.current_state == BulkheadDoor.DoorState.OPENING or corr_door.current_state == BulkheadDoor.DoorState.OPEN), "Acquiring AccessModule + pulsing sensor unlocks CorridorBulkhead")
+
+	await _trigger_transition(main, r_corr, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_bunker_vault", "RoomTransition s3_bunker_corridor -> s3_bunker_vault")
+	_assert(GuideManager.is_offline and is_zero_approx(GuideManager.signal_integrity), "s3_bunker_vault keeps Guide OFFLINE (0% signal)")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S3_BG_TILEABLE, "s3_bunker_vault uses TEX_S3_BG_TILEABLE")
+	_assert(r_bunker.entities_container.get_node_or_null(^"RSATerminal") != null, "s3_bunker_vault has RSATerminal")
+	_assert(r_bunker.entities_container.get_node_or_null(^"VaultPulseSensor") != null, "s3_bunker_vault has PulseSensor")
+
+	# 5. Full return traversal s3_bunker_vault -> s3_bunker_corridor -> s2_ruins_depths -> s2_ruins_detour -> s2_surface_central -> s2_surface_west -> s1_shaft -> s1_cave -> s1_capsule
+	await _trigger_transition(main, r_bunker, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s3_bunker_corridor", "Return s3_bunker_vault -> s3_bunker_corridor")
+	await _trigger_transition(main, r_corr, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_ruins_depths", "Return s3_bunker_corridor -> s2_ruins_depths")
+	await _trigger_transition(main, r_depths, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_ruins_detour", "Return s2_ruins_depths -> s2_ruins_detour")
+	await _trigger_transition(main, r_ruins, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_surface_central", "Return s2_ruins_detour -> s2_surface_central")
+	await _trigger_transition(main, r_sc, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_surface_west", "Return s2_surface_central -> s2_surface_west")
+	await _trigger_transition(main, r_sw, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s1_shaft", "Return s2_surface_west -> s1_shaft")
+	await _trigger_transition(main, r_shaft, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s1_cave", "Return s1_shaft -> s1_cave")
+	await _trigger_transition(main, r_cave, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s1_capsule", "Return s1_cave -> s1_capsule")
+
+	main.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _test_item_drop_persistence_and_pulse_energy() -> void:
+	SaveManager.prepare_new_game(true)
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var main1: WorldController = main_packed.instantiate() as WorldController
+	add_child(main1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player1: Player = main1.get_node(^"Player") as Player
+	var hud1: PlayerHUD = main1.get_node(^"PlayerHUD") as PlayerHUD
+	var relic_screen1: RelicInspectScreen = main1.get_node(^"RelicInspectScreen") as RelicInspectScreen
+	var director1: GuideDirector = main1.get_node(^"GuideDirector") as GuideDirector
+	var guide_hud1: GuideHUD = main1.get_node(^"GuideHUD") as GuideHUD
+	var r_cap1: BaseRoom = main1._rooms[&"s1_capsule"] as BaseRoom
+	var r_sw1: BaseRoom = main1._rooms[&"s2_surface_west"] as BaseRoom
+	var r_outpost1: BaseRoom = main1._rooms[&"s2_surface_outpost"] as BaseRoom
+	var r_ruins1: BaseRoom = main1._rooms[&"s2_ruins_detour"] as BaseRoom
+	var r_depths1: BaseRoom = main1._rooms[&"s2_ruins_depths"] as BaseRoom
+
+	# 1. Pulse Energy consumption, depletion & 3.0s damage lock
+	_assert(is_equal_approx(player1.pulse_energy, player1.max_pulse_energy), "Player starts with full Pulse Energy (100)")
+	_assert(player1.try_cast_pulse(), "First Pulse cast succeeds")
+	_assert(is_equal_approx(player1.pulse_energy, 65.0), "Pulse cast deducts 35 energy (100 -> 65)")
+
+	player1.apply_instant_damage(10.0, &"mob")
+	_assert(player1.is_pulse_regen_locked() and player1._pulse_damage_lock_timer >= 3.0, "Taking damage locks Pulse Energy regen for >= 3.0s")
+
+	# Simulate 2.5s (< 3.0s lock): energy must NOT regenerate
+	player1._pulse_cooldown_timer = 0.0
+	player1._handle_pulse(1.5)
+	player1._handle_pulse(1.0)
+	_assert(player1.is_pulse_regen_locked() and is_equal_approx(player1.pulse_energy, 65.0), "Pulse Energy stays locked & does not regen before 3.0s elapsed")
+
+	# Advance past 3.0s lock and verify regen resumes
+	player1._handle_pulse(0.6)
+	_assert(not player1.is_pulse_regen_locked(), "Pulse Energy damage lock clears after >= 3.0s")
+	player1._handle_pulse(0.5)
+	_assert(player1.pulse_energy > 65.0, "Pulse Energy regenerates after lock expires (%.1f)" % player1.pulse_energy)
+
+	# Exhaust Pulse Energy and verify casting is blocked when < cost
+	player1._pulse_cooldown_timer = 0.0
+	player1._set_pulse_energy(20.0)
+	_assert(not player1.can_cast_pulse() and not player1.try_cast_pulse(), "Pulse cast blocked when Pulse Energy < 35")
+
+	# Re-lock pulse energy to verify save/load persistence of energy + lock timer
+	player1._invuln_timer = 0.0
+	player1.apply_instant_damage(5.0, &"mob")
+	_assert(player1.is_pulse_regen_locked(), "Re-locked Pulse Energy before save")
+
+	# 2. Collect all 5 collectible types + verify [X] selection, head display, [I] RelicInspectScreen, sporadic nag & [G] drop
+	var mem_s1: FalseMemory = r_cap1.entities_container.get_node_or_null(^"FalseMemoryS1") as FalseMemory
+	var relic1: NarrativeRelic = r_sw1.entities_container.get_node_or_null(^"RelicDrawing") as NarrativeRelic
+	var amod1: AccessModule = r_outpost1.entities_container.get_node_or_null(^"OutpostAccessModule") as AccessModule
+	var qkey1: QuantumKey = r_ruins1.entities_container.get_node_or_null(^"RuinsQuantumKey") as QuantumKey
+	var doc1: DataDocument = r_depths1.entities_container.get_node_or_null(^"DepthsDoiDocument") as DataDocument
+	_assert(mem_s1 != null and relic1 != null and amod1 != null and qkey1 != null and doc1 != null, "All 5 collectible types exist in their specific rooms")
+
+	mem_s1.interact(player1)
+	relic1.interact(player1)
+	await get_tree().process_frame
+	_assert(relic_screen1.is_inspect_open() and get_tree().paused, "Collecting NarrativeRelic opens RelicInspectScreen (96x64 art card) and pauses tree")
+	relic_screen1.close_inspect()
+	await get_tree().process_frame
+	_assert(not relic_screen1.is_inspect_open() and not get_tree().paused, "Closing RelicInspectScreen restores unpaused gameplay")
+
+	amod1.interact(player1)
+	doc1.interact(player1)
+	qkey1.interact(player1)
+	await get_tree().process_frame
+
+	_assert(
+		GameState.has_quantum_key
+		and GameState.has_access_module
+		and GameState.is_document_collected(&"doc_s2_depths_doi")
+		and GameState.is_relic_collected(&"relic_drawing")
+		and GameState.is_false_memory_collected(&"mem_s1_capsule"),
+		"Collected all 5 collectible types"
+	)
+
+	# Verify held-item visual above/beside Gatoruja's head & HUD control labels
+	_assert(player1.is_held_item_visible() and player1.get_held_item_local_pos().y < -24.0, "Selected item sprite displayed floating above/beside Gatoruja head")
+	_assert(hud1._inventory_controls_label.text.find("[X]") != -1 and hud1._inventory_controls_label.text.find("[G]") != -1, "PlayerHUD displays [X] Select and [G] Drop labels")
+
+	# Cycle [X] until NarrativeRelic is selected and verify [I] inspect + HUD hint
+	var found_relic_sel: bool = false
+	for _c: int in range(6):
+		var cur_sel: Dictionary = GameState.get_selected_carried_item()
+		if StringName(String(cur_sel.get("type", ""))) == &"narrative_relic":
+			found_relic_sel = true
+			break
+		player1.select_next_carried_item()
+	_assert(found_relic_sel, "[X] item cycling selects NarrativeRelic")
+	_assert(hud1._inventory_controls_label.text.find("[I]") != -1, "PlayerHUD shows [I] Inspecionar when relic is selected")
+	_assert(player1.inspect_selected_item() and relic_screen1.is_inspect_open(), "[I] inspect_selected_item() re-opens RelicInspectScreen")
+	relic_screen1.close_inspect()
+	await get_tree().process_frame
+
+	# Verify sporadic Guide nagging to drop forbidden items
+	var nag_ok: bool = director1.trigger_forbidden_item_nag()
+	await get_tree().process_frame
+	_assert(nag_ok and guide_hud1.is_dialog_visible() and guide_hud1._body_label.text.find("[G]") != -1, "GuideDirector sporadic nag insists player drop forbidden item with [G]")
+
+	# Drop all 5 selected items at distinct positions inside s1_capsule
+	var drop_spots: Array[Vector2] = [
+		Vector2(130.0, 208.0),
+		Vector2(160.0, 208.0),
+		Vector2(190.0, 208.0),
+		Vector2(220.0, 208.0),
+		Vector2(250.0, 208.0),
+	]
+	var dropped_ids_in_order: Array[StringName] = []
+	for idx: int in range(5):
+		player1.global_position = drop_spots[idx]
+		var entry: Dictionary = player1.drop_carried_item()
+		_assert(not entry.is_empty(), "drop_carried_item() #%d succeeded" % (idx + 1))
+		dropped_ids_in_order.append(StringName(String(entry.get("id", ""))))
+	await get_tree().process_frame
+
+	_assert(
+		not GameState.has_quantum_key
+		and not GameState.has_access_module
+		and GameState.get_collected_document_count() == 0
+		and GameState.get_collected_relic_count() == 0
+		and GameState.collected_memories.is_empty()
+		and GameState.dropped_items.size() == 5,
+		"Dropping all 5 items clears inventory and registers 5 dropped_items"
+	)
+	_assert(not player1.is_held_item_visible(), "Held item sprite hides when inventory is empty")
+	_assert(
+		hud1._key_tag.text == "CHAVE --"
+		and hud1._pendrive_count.text == "DOC x0"
+		and hud1._access_tag.text == "ACESSO --"
+		and hud1._relic_count.text == "REL x0",
+		"PlayerHUD immediately reflects all dropped items"
+	)
+	_assert(
+		hud1._pulse_fill.color == PlayerHUD.COLOR_PULSE_LOCKED,
+		"PlayerHUD Pulse bar shows locked color while damage-locked"
+	)
+
+	var dropped_relic_node: Node2D = r_cap1.entities_container.get_node_or_null(^"Dropped_relic_drawing") as Node2D
+	var dropped_amod_node: Node2D = r_cap1.entities_container.get_node_or_null(^"Dropped_s2_outpost_access_module") as Node2D
+	var dropped_key_node: Node2D = r_cap1.entities_container.get_node_or_null(^"Dropped_s2_ruins_quantum_key") as Node2D
+	var dropped_doc_node: Node2D = r_cap1.entities_container.get_node_or_null(^"Dropped_doc_s2_depths_doi") as Node2D
+	var dropped_mem_node: Node2D = r_cap1.entities_container.get_node_or_null(^"Dropped_mem_s1_capsule") as Node2D
+	_assert(
+		dropped_relic_node != null and dropped_amod_node != null and dropped_key_node != null and dropped_doc_node != null and dropped_mem_node != null,
+		"All 5 dropped collectibles instantiated inside active room (s1_capsule)"
+	)
+	if dropped_relic_node != null:
+		_assert(dropped_relic_node.global_position.is_equal_approx(drop_spots[0] + Vector2(0.0, -12.0)), "First dropped item (selected relic) spawned at exact drop location")
+
+	SaveManager.save_game(&"test_drop_and_pulse")
+	main1.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 3. Reload via Continue and verify zero duplication + exact dropped coords + pulse energy lock restored
+	GameState.reset_state(111222)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+	_assert(SaveManager.prepare_continue(), "Continue succeeds after 5-item drop + pulse lock save")
+
+	var main2: WorldController = main_packed.instantiate() as WorldController
+	add_child(main2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player2: Player = main2.get_node(^"Player") as Player
+	var r_cap2: BaseRoom = main2._rooms[&"s1_capsule"] as BaseRoom
+	var r_sw2: BaseRoom = main2._rooms[&"s2_surface_west"] as BaseRoom
+	var r_outpost2: BaseRoom = main2._rooms[&"s2_surface_outpost"] as BaseRoom
+	var r_ruins2: BaseRoom = main2._rooms[&"s2_ruins_detour"] as BaseRoom
+	var r_depths2: BaseRoom = main2._rooms[&"s2_ruins_depths"] as BaseRoom
+
+	_assert(is_equal_approx(player2.pulse_energy, 20.0) and player2.is_pulse_regen_locked(), "Pulse Energy (20) & damage lock persisted across Continue")
+	_assert(
+		r_cap2.entities_container.get_node_or_null(^"FalseMemoryS1") == null
+		and r_sw2.entities_container.get_node_or_null(^"RelicDrawing") == null
+		and r_outpost2.entities_container.get_node_or_null(^"OutpostAccessModule") == null
+		and r_ruins2.entities_container.get_node_or_null(^"RuinsQuantumKey") == null
+		and r_depths2.entities_container.get_node_or_null(^"DepthsDoiDocument") == null,
+		"Original spawns suppressed on Continue (zero item duplication across all 5 types)"
+	)
+
+	var restored_relic: NarrativeRelic = r_cap2.entities_container.get_node_or_null(^"Dropped_relic_drawing") as NarrativeRelic
+	var restored_amod: AccessModule = r_cap2.entities_container.get_node_or_null(^"Dropped_s2_outpost_access_module") as AccessModule
+	var restored_key: QuantumKey = r_cap2.entities_container.get_node_or_null(^"Dropped_s2_ruins_quantum_key") as QuantumKey
+	var restored_doc: DataDocument = r_cap2.entities_container.get_node_or_null(^"Dropped_doc_s2_depths_doi") as DataDocument
+	var restored_mem: FalseMemory = r_cap2.entities_container.get_node_or_null(^"Dropped_mem_s1_capsule") as FalseMemory
+	_assert(
+		restored_relic != null and restored_amod != null and restored_key != null and restored_doc != null and restored_mem != null,
+		"All 5 dropped collectibles restored in s1_capsule after Continue"
+	)
+	if restored_relic != null:
+		_assert(restored_relic.global_position.is_equal_approx(drop_spots[0] + Vector2(0.0, -12.0)), "Restored Relic position matches saved drop coords")
+
+	# Pick all 5 back up with [E] (note: re-collecting dropped relic does not interrupt with modal)
+	for n_pick: CollectibleBase in [restored_relic, restored_amod, restored_key, restored_doc, restored_mem]:
+		if n_pick != null:
+			n_pick.interact(player2)
+	await get_tree().process_frame
+	_assert(
+		GameState.has_quantum_key
+		and GameState.has_access_module
+		and GameState.is_document_collected(&"doc_s2_depths_doi")
+		and GameState.is_relic_collected(&"relic_drawing")
+		and GameState.is_false_memory_collected(&"mem_s1_capsule")
+		and GameState.dropped_items.is_empty()
+		and player2.is_held_item_visible(),
+		"Re-collecting all 5 dropped items restores full inventory, held sprite, and clears dropped_items"
+	)
+
+	main2.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _test_multi_seed_quota_and_procgen_invariants() -> void:
+	# Verify s1_shaft {left=42, top=13} reachability across 6 seeds
+	for s: int in [101, 202, 303, 404, 505, 606]:
+		var res: ProcGenCore.ProcGenResult = CaveGenerator.generate(s, {
+			"width_tiles": 27,
+			"height_tiles": 45,
+			"openings": {&"left": 42, &"top": 13},
+			"enable_water": false,
+		})
+		var rep: Dictionary = res.reachability_report
+		_assert(
+			bool(rep.get("all_openings_connected", false))
+			and bool(rep.get("bidirectional", false))
+			and bool(rep.get("openings_clear_ok", false))
+			and bool(rep.get("autotile_2x2_valid", false)),
+			"s1_shaft (left=42, top=13) valid & bidirectionally reachable for seed=%d" % s
+		)
+
+	# Verify exact seed-derived Ending 2 quota across 3 world seeds
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	for world_seed: int in [GameState.DEFAULT_WORLD_SEED, 777123, 999888]:
+		SaveManager.prepare_new_game(true)
+		GameState.reset_state(world_seed)
+		var main: WorldController = main_packed.instantiate() as WorldController
+		add_child(main)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+		var surface_mobs: Array[MobBase] = _collect_surface_mobs(main)
+		_assert(surface_mobs.size() > 0, "world_seed=%d spawned surface mobs (%d)" % [world_seed, surface_mobs.size()])
+		_assert(
+			GameState.total_surface_mobs == surface_mobs.size()
+			and GameState.surface_quota_mob_ids.size() == surface_mobs.size(),
+			"world_seed=%d total_surface_mobs (%d) == exact instantiated surface mobs (%d)" % [world_seed, GameState.total_surface_mobs, surface_mobs.size()]
+		)
+
+		var seen_ids: Dictionary = {}
+		var all_ids_valid: bool = true
+		for m: MobBase in surface_mobs:
+			var mid: StringName = m.resolve_persistent_id()
+			var s_mid: String = String(mid)
+			if mid == &"" or seen_ids.has(mid) or s_mid.find(":") == -1:
+				all_ids_valid = false
+			seen_ids[mid] = true
+		_assert(all_ids_valid, "world_seed=%d all surface procedural mobs have unique stable resolve_persistent_id()" % world_seed)
+
+		var r_cave: BaseRoom = main._rooms[&"s1_cave"] as BaseRoom
+		_assert(r_cave.hazard_layer.get_used_cells().size() > 0, "world_seed=%d s1_cave guarantees water pool" % world_seed)
+
+		main.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _test_pre_truth_water_respawn_and_ending_two() -> void:
+	SaveManager.prepare_new_game(true)
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var main1: WorldController = main_packed.instantiate() as WorldController
+	add_child(main1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player1: Player = main1.get_node(^"Player") as Player
+	var ending_screen1: EndingScreen = main1.get_node(^"EndingScreen") as EndingScreen
+
+	# 1. Pre-truth water death must respawn normally (NOT trigger Ending 1)
+	_assert(not GameState.truth_discovered, "truth_discovered == false initially")
+	player1._trigger_death(&"water")
+	await get_tree().process_frame
+	_assert(GameState.active_ending == GameState.EndingType.NONE and not ending_screen1.is_ending_active(), "Pre-truth water death does NOT trigger Ending 1")
+	await get_tree().create_timer(main1.respawn_delay_sec + 0.15).timeout
+	await get_tree().process_frame
+	_assert(not player1._is_dead and player1.health > 90.0, "Pre-truth water death respawns Player alive in room")
+
+	# 2. Convert N-1 surface mobs across s2_surface_west + s2_surface_east
+	var surface_mobs: Array[MobBase] = _collect_surface_mobs(main1)
+	var total_n: int = surface_mobs.size()
+	_assert(total_n >= 2, "Campaign has >= 2 surface quota mobs (got %d)" % total_n)
+
+	var r_sw: BaseRoom = main1._rooms[&"s2_surface_west"] as BaseRoom
+	main1._enter_room(r_sw, r_sw.get_spawn_position(&"default"), true, true)
+	await get_tree().process_frame
+
+	for i: int in range(total_n - 1):
+		surface_mobs[i].receive_correction_pulse(surface_mobs[i].global_position)
+	await get_tree().process_frame
+
+	_assert(GameState.get_surface_quota_converted_count() == total_n - 1, "Converted N-1 surface mobs (%d/%d)" % [total_n - 1, total_n])
+	_assert(GameState.active_ending == GameState.EndingType.NONE and not ending_screen1.is_ending_active(), "N-1 conversions do NOT trigger Ending 2 prematurely")
+
+	var pre_final_save: Dictionary = SaveManager.load_save_data()
+	_assert(not pre_final_save.is_empty(), "Pre-final N-1 autosave exists on disk")
+	_assert(int(pre_final_save["game_state"]["mobs_converted"]) == total_n - 1, "Disk save records N-1 converted mobs before final conversion")
+
+	# 3. Convert N-th (last) surface mob -> triggers Ending 2 (OBEDIENCE)
+	var last_mob: MobBase = surface_mobs[total_n - 1]
+	last_mob.receive_correction_pulse(last_mob.global_position)
+	await get_tree().process_frame
+
+	_assert(GameState.active_ending == GameState.EndingType.OBEDIENCE, "Converting N-th surface mob triggers EndingType.OBEDIENCE")
+	_assert(ending_screen1.is_ending_active() and ending_screen1.get_active_ending_type() == GameState.EndingType.OBEDIENCE and get_tree().paused, "EndingScreen presents Ending 2 and pauses tree")
+
+	# Verify SaveManager policy: disk save STILL holds N-1 checkpoint (active_ending == NONE)
+	var after_end2_save: Dictionary = SaveManager.load_save_data()
+	_assert(
+		after_end2_save["game_state"]["active_ending"] == GameState.EndingType.NONE
+		and int(after_end2_save["game_state"]["mobs_converted"]) == total_n - 1,
+		"Ending 2 preserves N-1 pre-ending checkpoint on disk (no N/N limbo save)"
+	)
+
+	ending_screen1.dismiss()
+	main1.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 4. Continue after Ending 2 -> loads cleanly at N-1, alive, unpaused, clones persisted
+	GameState.reset_state(123456)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+	_assert(SaveManager.prepare_continue(), "Continue succeeds after Ending 2")
+
+	var main2: WorldController = main_packed.instantiate() as WorldController
+	add_child(main2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var ending_screen2: EndingScreen = main2.get_node(^"EndingScreen") as EndingScreen
+	var mobs_after_load: Array[MobBase] = _collect_surface_mobs(main2)
+	var converted_nodes: int = 0
+	for m: MobBase in mobs_after_load:
+		if m.is_converted:
+			converted_nodes += 1
+
+	_assert(not get_tree().paused and not ending_screen2.is_ending_active() and GameState.active_ending == GameState.EndingType.NONE, "Continue after Ending 2 resumes unpaused without frozen ending screen")
+	_assert(converted_nodes == total_n - 1 and GameState.get_surface_quota_converted_count() == total_n - 1, "Continue after Ending 2 restores N-1 clones (%d/%d) without double counting" % [converted_nodes, total_n])
+
+	main2.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _test_ending_one_retreat_and_ending_three_confront() -> void:
+	SaveManager.prepare_new_game(true)
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var main1: WorldController = main_packed.instantiate() as WorldController
+	add_child(main1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var r_ruins: BaseRoom = main1._rooms[&"s2_ruins_detour"] as BaseRoom
+	var r_depths: BaseRoom = main1._rooms[&"s2_ruins_depths"] as BaseRoom
+	var r_corr: BaseRoom = main1._rooms[&"s3_bunker_corridor"] as BaseRoom
+	var r_bunker: BaseRoom = main1._rooms[&"s3_bunker_vault"] as BaseRoom
+	var rsa_screen1: RSATerminalScreen = main1.get_node(^"RSATerminalScreen") as RSATerminalScreen
+	var hostile1: HostileEncounterController = main1.get_node(^"HostileEncounterController") as HostileEncounterController
+	var ending_screen1: EndingScreen = main1.get_node(^"EndingScreen") as EndingScreen
+	var player1: Player = main1.get_node(^"Player") as Player
+
+	# 1. Verify strict 3-artifact progression tree: QuantumKey alone stays locked at RSATerminal until Pendrive DOI is also acquired
+	var r_outpost: BaseRoom = main1._rooms[&"s2_surface_outpost"] as BaseRoom
+	var amod: AccessModule = r_outpost.entities_container.get_node(^"OutpostAccessModule") as AccessModule
+	amod.interact(player1)
+	_assert(GameState.has_access_module, "Acquired AccessModule in s2_surface_outpost")
+
+	main1._enter_room(r_ruins, r_ruins.get_spawn_position(&"default"), true, true)
+	await get_tree().process_frame
+	var qkey: QuantumKey = r_ruins.entities_container.get_node(^"RuinsQuantumKey") as QuantumKey
+	qkey.interact(player1)
+	_assert(GameState.has_quantum_key, "Acquired QuantumKey in s2_ruins_detour")
+
+	await _trigger_transition(main1, r_ruins, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s2_ruins_depths", "Entered s2_ruins_depths with QuantumKey")
+	await _trigger_transition(main1, r_depths, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_bunker_corridor", "Entered s3_bunker_corridor")
+	await _trigger_transition(main1, r_corr, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_bunker_vault", "Entered s3_bunker_vault")
+
+	# Trying to decrypt RSATerminal with ONLY QuantumKey (missing unique Pendrive DOI) must remain LOCKED
+	var terminal: RSATerminal = r_bunker.entities_container.get_node(^"RSATerminal") as RSATerminal
+	terminal.interact(player1)
+	await get_tree().process_frame
+	_assert(not GameState.truth_discovered and rsa_screen1.is_showing_locked(), "RSATerminal stays LOCKED with QuantumKey alone when Pendrive DOI is missing")
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+
+	# Acquire the single unique Pendrive DOI from s2_ruins_depths -> now RSATerminal decrypts cleanly!
+	var doi_doc: DataDocument = r_depths.entities_container.get_node(^"DepthsDoiDocument") as DataDocument
+	doi_doc.interact(player1)
+	_assert(GameState.can_decrypt_rsa_terminal(), "QuantumKey + DepthsDoiDocument satisfies full RSA decryption tree")
+
+	# 2. Decrypt RSATerminal and choose RETREAT (close_terminal)
+	terminal.interact(player1)
+	await get_tree().process_frame
+	_assert(GameState.truth_discovered and rsa_screen1.is_terminal_open(), "RSATerminal decrypted -> truth_discovered == true and CRT open")
+	rsa_screen1._finish_decrypt_animation()
+	_assert(rsa_screen1.can_confront_guide(), "Decrypted CRT offers explicit Confront option alongside Retreat")
+
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(
+		GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
+		and not hostile1.is_encounter_active(),
+		"Retreating from RSATerminalScreen does NOT force GuideMode.HOSTILE"
+	)
+
+	# 3. Verify converting all surface mobs AFTER truth_discovered == true does NOT trigger Ending 2
+	for m: MobBase in _collect_surface_mobs(main1):
+		m.receive_correction_pulse(m.global_position)
+	await get_tree().process_frame
+	_assert(GameState.active_ending == GameState.EndingType.NONE, "Ending 2 stays blocked once truth_discovered == true")
+
+	# 4. Exit s3_bunker_vault via RoomTransition (no deadlock!) -> s3_bunker_corridor -> s2_ruins_depths (water pool!)
+	await _trigger_transition(main1, r_bunker, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s3_bunker_corridor", "RoomTransition works after RSA Retreat (s3_bunker_vault -> s3_bunker_corridor)")
+	await _trigger_transition(main1, r_corr, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_ruins_depths", "Returned to s2_ruins_depths water gallery after RSA Retreat")
+
+	# 5. Succumb to water -> Ending 1 (SHUTDOWN)
+	player1._trigger_death(&"water")
+	await get_tree().process_frame
+	_assert(GameState.active_ending == GameState.EndingType.SHUTDOWN, "Post-truth water death outside HOSTILE triggers EndingType.SHUTDOWN")
+	_assert(ending_screen1.is_ending_active() and ending_screen1.get_active_ending_type() == GameState.EndingType.SHUTDOWN and get_tree().paused, "EndingScreen presents Ending 1 and pauses tree")
+
+	var after_end1_save: Dictionary = SaveManager.load_save_data()
+	_assert(
+		not after_end1_save.is_empty()
+		and after_end1_save["game_state"]["active_ending"] == GameState.EndingType.NONE
+		and bool(after_end1_save["game_state"]["truth_discovered"]),
+		"Ending 1 preserves pre-ending alive checkpoint on disk (truth_discovered=true, active_ending=NONE)"
+	)
+
+	ending_screen1.dismiss()
+	main1.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 6. Continue after Ending 1 -> loads cleanly, re-enter s3_bunker_vault, choose CONFRONT -> Ending 3
+	GameState.reset_state(654321)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+	_assert(SaveManager.prepare_continue(), "Continue succeeds after Ending 1")
+
+	var main2: WorldController = main_packed.instantiate() as WorldController
+	add_child(main2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player2: Player = main2.get_node(^"Player") as Player
+	var rsa_screen2: RSATerminalScreen = main2.get_node(^"RSATerminalScreen") as RSATerminalScreen
+	var hostile2: HostileEncounterController = main2.get_node(^"HostileEncounterController") as HostileEncounterController
+	var ending_three2: EndingThreeScreen = main2.get_node(^"EndingThreeScreen") as EndingThreeScreen
+	var ending_screen2: EndingScreen = main2.get_node(^"EndingScreen") as EndingScreen
+
+	_assert(not get_tree().paused and not ending_screen2.is_ending_active() and GameState.truth_discovered and GameState.active_ending == GameState.EndingType.NONE, "Continue after Ending 1 resumes alive, unpaused, with truth_discovered=true")
+
+	var r_depths2: BaseRoom = main2._rooms[&"s2_ruins_depths"] as BaseRoom
+	var r_corr2: BaseRoom = main2._rooms[&"s3_bunker_corridor"] as BaseRoom
+	var r_bunker2: BaseRoom = main2._rooms[&"s3_bunker_vault"] as BaseRoom
+	await _trigger_transition(main2, r_depths2, &"TransitionRight")
+	await _trigger_transition(main2, r_corr2, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_bunker_vault", "Re-entered s3_bunker_vault after Continue")
+
+	var terminal2: RSATerminal = r_bunker2.entities_container.get_node(^"RSATerminal") as RSATerminal
+	terminal2.interact(player2)
+	await get_tree().process_frame
+	_assert(rsa_screen2.is_showing_dossier() and rsa_screen2.can_confront_guide(), "Re-opening decrypted RSATerminal skips decrypt anim and offers Confront")
+
+	_assert(rsa_screen2.confront_guide(), "confront_guide() succeeded")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(GuideManager.current_mode == GuideManager.GuideMode.HOSTILE and hostile2.is_encounter_active(), "Explicit Confront triggers GuideMode.HOSTILE and boss fight")
+
+	# Verify water death during HOSTILE does NOT trigger Ending 1 (respawns normally)
+	player2._trigger_death(&"water")
+	await get_tree().process_frame
+	_assert(GameState.active_ending == GameState.EndingType.NONE and not ending_screen2.is_ending_active(), "Water death during HOSTILE does NOT trigger Ending 1")
+	await get_tree().create_timer(main2.respawn_delay_sec + 0.15).timeout
+	await get_tree().process_frame
+	_assert(not player2._is_dead, "Player respawns cleanly during HOSTILE")
+
+	# Defeat Core -> Ending 3
+	var core: HostileDialogBox = hostile2.get_core_box()
+	for _hit: int in range(4):
+		core._hit_invuln_timer = 0.0
+		core.receive_correction_pulse(core.global_position + Vector2(-24.0, 0.0))
+	await get_tree().process_frame
+	ending_three2.finish_immediately_for_test()
+	await get_tree().process_frame
+	_assert(GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE and GuideManager.is_terminated, "Explicit Confront leads to Ending 3 (PROTOCOL_RUPTURE)")
+
+	# Verify Explore post-Ending 3 water death respawns normally (no freeze!)
+	ending_three2._on_explore_pressed()
+	await get_tree().process_frame
+	player2._trigger_death(&"water")
+	await get_tree().create_timer(main2.respawn_delay_sec + 0.15).timeout
+	await get_tree().process_frame
+	_assert(not player2._is_dead and GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE, "Post-Ending 3 free-roam water death respawns normally without locking")
+
+	main2.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame

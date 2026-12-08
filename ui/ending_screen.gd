@@ -17,7 +17,7 @@ const PRESETS: Dictionary = {
 		"allow_explore": false,
 	},
 	GameState.EndingType.OBEDIENCE: {
-		"title": "FIM 2 — OBEDIÊNCIA",
+		"title": "FIM 2 — A LENDA PERFEITA",
 		"subtitle": "Padronização de Alpha-5 concluída sob diretriz do GUIA_OS.",
 		"epilogue": "Todos os habitantes da superfície foram convertidos ao Padrão Gatoruja. O filtro perceptual permanece ativo e inquestionado.",
 		"accent_color": Color("#FF9933"),
@@ -91,12 +91,17 @@ func present_ending(
 	_epilogue_label.text = epilogue_text
 	_explore_button.visible = allow_explore
 
+	var mob_stat: String = (
+		"%d/%d" % [GameState.get_surface_quota_converted_count(), GameState.total_surface_mobs]
+		if GameState.total_surface_mobs > 0
+		else "%d" % GameState.mobs_converted
+	)
 	_stats_label.text = (
-		"DIA %02d   |   Mobs convertidos: %d   |   Memórias: %d\n"
+		"DIA %02d   |   Habitantes normalizados: %s   |   Memórias: %d\n"
 		+ "Documentos DOI: %d   |   Chave Quântica: %s"
 	) % [
 		TimeManager.day_count,
-		GameState.mobs_converted,
+		mob_stat,
 		GameState.collected_memories.size(),
 		GameState.get_collected_document_count(),
 		"SIM" if GameState.has_quantum_key else "NÃO",

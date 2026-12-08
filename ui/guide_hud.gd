@@ -195,6 +195,7 @@ func _on_directional_hint_updated(active: bool, target_direction: Vector2, label
 		return
 	_hint_root.visible = true
 	_hint_label.text = label
+	_hint_arrow.visible = absf(target_direction.x) >= 0.1
 	_hint_arrow.flip_h = (target_direction.x < -0.1)
 
 

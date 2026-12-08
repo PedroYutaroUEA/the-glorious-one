@@ -11,7 +11,7 @@ signal phase_changed(phase: Phase)
 signal time_updated(normalized_time: float, phase: Phase)
 signal rain_state_changed(is_raining: bool)
 
-var cycle_duration_sec: float = 180.0
+var cycle_duration_sec: float = 420.0
 var day_ratio: float = 0.6
 var elapsed_time: float = 0.0
 var day_count: int = 1

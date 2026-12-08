@@ -4,6 +4,12 @@ extends CharacterBody2D
 signal pulse_emitted(origin: Vector2, radius: float)
 signal water_state_changed(in_water: bool)
 
+const ICON_QUANTUM_KEY: Texture2D = preload("res://assets/sprites/ui/hud_icon_quantum_key.png")
+const ICON_ACCESS_MODULE: Texture2D = preload("res://assets/sprites/ui/hud_icon_access_module.png")
+const ICON_PENDRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_pendrive.png")
+const ICON_RELIC_FALLBACK: Texture2D = preload("res://assets/sprites/ui/hud_icon_relic.png")
+const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collectibles/false_memory.png")
+
 @export_group("Movement")
 @export var walk_speed: float = 95.0
 @export var sprint_speed: float = 175.0
@@ -36,13 +42,20 @@ signal water_state_changed(in_water: bool)
 @export var water_acceleration_multiplier: float = 0.6
 @export var water_jump_multiplier: float = 0.78
 @export var max_water_fall_speed: float = 140.0
-@export var dry_regen_delay_sec: float = 3.0
-@export var health_regen_rate: float = 12.0
+@export var dry_regen_delay_sec: float = 6.0
+@export var health_regen_rate: float = 4.0
 
 @export_group("Correction Pulse")
 @export var pulse_radius: float = 48.0
 @export var pulse_duration: float = 0.15
 @export var pulse_cooldown: float = 0.45
+
+@export_group("Pulse Energy")
+@export var max_pulse_energy: float = 100.0
+@export var pulse_energy_cost: float = 35.0
+@export var pulse_energy_regen_rate: float = 18.0
+@export var pulse_energy_cast_delay_sec: float = 0.8
+@export var pulse_energy_damage_lock_sec: float = 3.0
 
 @onready var _visual_pivot: Node2D = $VisualPivot
 @onready var _sprite: AnimatedSprite2D = $VisualPivot/AnimatedSprite2D
@@ -54,9 +67,12 @@ signal water_state_changed(in_water: bool)
 @onready var _hazard_detector: Area2D = $HazardDetector
 @onready var _interact_detector: Area2D = $InteractDetector
 @onready var _interact_prompt: InteractPrompt = $InteractPrompt
+@onready var _held_item_pivot: Node2D = $HeldItemPivot
+@onready var _held_item_sprite: Sprite2D = $HeldItemPivot/HeldItemSprite
 
 var health: float = 100.0
 var stamina: float = 100.0
+var pulse_energy: float = 100.0
 var facing_direction: int = 1
 var is_exposed_to_rain: bool = false
 
@@ -70,6 +86,9 @@ var _stamina_exhausted: bool = false
 var _pulse_active_timer: float = 0.0
 var _pulse_anim_timer: float = 0.0
 var _pulse_cooldown_timer: float = 0.0
+var _pulse_energy_regen_timer: float = 0.0
+var _pulse_damage_lock_timer: float = 0.0
+var _last_pulse_lock_state: bool = false
 var _pulse_hit_targets: Array[Node] = []
 var _is_sprinting_active: bool = false
 
@@ -85,11 +104,14 @@ var _last_damage_cause: StringName = &"water"
 var _focused_interactable: Node2D = null
 var _focused_prompt_text: String = ""
 var _interact_anim_timer: float = 0.0
+var _held_item_bob_clock: float = 0.0
+var _memory_icon_atlas: AtlasTexture = null
 
 
 func _ready() -> void:
 	health = max_health
 	stamina = max_stamina
+	pulse_energy = max_pulse_energy
 	_configure_pulse_geometry()
 
 	_pulse_area.monitoring = false
@@ -104,13 +126,26 @@ func _ready() -> void:
 	_hazard_detector.area_entered.connect(_on_hazard_area_entered)
 	_hazard_detector.area_exited.connect(_on_hazard_area_exited)
 
+	_memory_icon_atlas = AtlasTexture.new()
+	_memory_icon_atlas.atlas = TEX_FALSE_MEMORY_SHEET
+	_memory_icon_atlas.region = Rect2(0.0, 0.0, 16.0, 16.0)
+
+	if not GameState.selected_item_changed.is_connected(_on_selected_item_changed):
+		GameState.selected_item_changed.connect(_on_selected_item_changed)
+	if not GameState.inventory_changed.is_connected(_on_inventory_changed):
+		GameState.inventory_changed.connect(_on_inventory_changed)
+
 	GameState.notify_player_health(health, max_health)
 	GameState.notify_player_stamina(stamina, max_stamina)
+	GameState.notify_player_pulse_energy(pulse_energy, max_pulse_energy, false)
+	_sync_held_item_visual()
 
 
 func _physics_process(delta: float) -> void:
 	if _is_dead or _transition_frozen:
 		_clear_interaction_focus()
+		if _is_dead and _held_item_sprite != null:
+			_held_item_sprite.visible = false
 		return
 
 	_update_timers(delta)
@@ -121,6 +156,7 @@ func _physics_process(delta: float) -> void:
 	_handle_pulse(delta)
 	_handle_hazards_and_integrity(delta)
 	_handle_interactions()
+	_update_held_item_position(delta)
 	_update_animation()
 
 
@@ -151,6 +187,54 @@ func get_pulse_cooldown_remaining() -> float:
 	return maxf(_pulse_cooldown_timer, 0.0)
 
 
+func can_cast_pulse() -> bool:
+	return not _is_dead and not _transition_frozen and _pulse_cooldown_timer <= 0.0 and pulse_energy >= pulse_energy_cost
+
+
+func try_cast_pulse() -> bool:
+	if not can_cast_pulse():
+		return false
+	_set_pulse_energy(pulse_energy - pulse_energy_cost)
+	_pulse_energy_regen_timer = maxf(_pulse_energy_regen_timer, pulse_energy_cast_delay_sec)
+	_trigger_correction_pulse()
+	return true
+
+
+func is_pulse_regen_locked() -> bool:
+	return _pulse_damage_lock_timer > 0.0
+
+
+func drop_carried_item() -> Dictionary:
+	if _is_dead or _transition_frozen:
+		return {}
+	if GameState.current_room_id == &"" or not GameState.can_drop_any_item():
+		return {}
+	var drop_pos: Vector2 = global_position + Vector2(0.0, -12.0)
+	return GameState.drop_selected_item(GameState.current_room_id, drop_pos)
+
+
+func select_next_carried_item() -> Dictionary:
+	if _is_dead or _transition_frozen:
+		return {}
+	var chosen: Dictionary = GameState.cycle_selected_item(1)
+	_sync_held_item_visual()
+	return chosen
+
+
+func inspect_selected_item() -> bool:
+	if _is_dead or _transition_frozen:
+		return false
+	return GameState.request_inspect_selected_item()
+
+
+func is_held_item_visible() -> bool:
+	return _held_item_sprite != null and _held_item_sprite.visible and _held_item_sprite.texture != null
+
+
+func get_held_item_local_pos() -> Vector2:
+	return _held_item_pivot.position if _held_item_pivot != null else Vector2.ZERO
+
+
 func set_transition_frozen(frozen: bool) -> void:
 	_transition_frozen = frozen
 	if frozen:
@@ -164,12 +248,16 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	_transition_frozen = false
 	health = max_health
 	stamina = max_stamina
+	pulse_energy = max_pulse_energy
 	_stamina_exhausted = false
 	_dry_timer = 0.0
 	_damage_flash_clock = 0.0
 	_hurt_shock_timer = 0.0
 	_invuln_timer = 0.0
 	_pulse_anim_timer = 0.0
+	_pulse_energy_regen_timer = 0.0
+	_pulse_damage_lock_timer = 0.0
+	_last_pulse_lock_state = false
 	_interact_anim_timer = 0.0
 	_clear_interaction_focus()
 	_is_sprinting_active = false
@@ -183,6 +271,8 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	_sync_water_state()
 	GameState.notify_player_health(health, max_health)
 	GameState.notify_player_stamina(stamina, max_stamina)
+	GameState.notify_player_pulse_energy(pulse_energy, max_pulse_energy, false)
+	_sync_held_item_visual()
 
 
 func export_save_state() -> Dictionary:
@@ -197,6 +287,9 @@ func export_save_state() -> Dictionary:
 		"dry_timer": maxf(_dry_timer, 0.0),
 		"hurt_shock_timer": 0.0 if _is_dead else maxf(_hurt_shock_timer, 0.0),
 		"invuln_timer": 0.0 if _is_dead else maxf(_invuln_timer, 0.0),
+		"pulse_energy": max_pulse_energy if _is_dead else clampf(pulse_energy, 0.0, max_pulse_energy),
+		"pulse_energy_regen_timer": 0.0 if _is_dead else maxf(_pulse_energy_regen_timer, 0.0),
+		"pulse_damage_lock_timer": 0.0 if _is_dead else maxf(_pulse_damage_lock_timer, 0.0),
 	}
 
 
@@ -213,8 +306,12 @@ func restore_save_state(state: Dictionary, apply_position: bool = true) -> void:
 	_sprite.flip_h = (facing_direction < 0)
 	health = clampf(float(state.get("health", max_health)), 1.0, max_health)
 	stamina = clampf(float(state.get("stamina", max_stamina)), 0.0, max_stamina)
+	pulse_energy = clampf(float(state.get("pulse_energy", max_pulse_energy)), 0.0, max_pulse_energy)
 	_stamina_exhausted = bool(state.get("stamina_exhausted", false))
 	_stamina_regen_timer = maxf(float(state.get("stamina_regen_timer", 0.0)), 0.0)
+	_pulse_energy_regen_timer = maxf(float(state.get("pulse_energy_regen_timer", 0.0)), 0.0)
+	_pulse_damage_lock_timer = maxf(float(state.get("pulse_damage_lock_timer", 0.0)), 0.0)
+	_last_pulse_lock_state = _pulse_damage_lock_timer > 0.0
 	_dry_timer = maxf(float(state.get("dry_timer", 0.0)), 0.0)
 	_hurt_shock_timer = maxf(float(state.get("hurt_shock_timer", 0.0)), 0.0)
 	_invuln_timer = maxf(float(state.get("invuln_timer", 0.0)), 0.0)
@@ -232,6 +329,8 @@ func restore_save_state(state: Dictionary, apply_position: bool = true) -> void:
 	_sync_water_state()
 	GameState.notify_player_health(health, max_health)
 	GameState.notify_player_stamina(stamina, max_stamina)
+	GameState.notify_player_pulse_energy(pulse_energy, max_pulse_energy, _last_pulse_lock_state)
+	_sync_held_item_visual()
 
 
 func apply_instant_damage(amount: float, cause: StringName = &"mob") -> void:
@@ -241,6 +340,7 @@ func apply_instant_damage(amount: float, cause: StringName = &"mob") -> void:
 	_dry_timer = 0.0
 	_invuln_timer = hurt_invuln_duration
 	_hurt_shock_timer = 0.35
+	_lock_pulse_energy_from_damage()
 	_set_health(health - amount)
 	if health <= 0.0:
 		_trigger_death(cause)
@@ -335,8 +435,20 @@ func _handle_jump() -> void:
 
 
 func _handle_pulse(delta: float) -> void:
-	if Input.is_action_just_pressed(&"correct_pulse") and _pulse_cooldown_timer <= 0.0:
-		_trigger_correction_pulse()
+	if _pulse_damage_lock_timer > 0.0:
+		_pulse_damage_lock_timer = maxf(_pulse_damage_lock_timer - delta, 0.0)
+	if _pulse_energy_regen_timer > 0.0:
+		_pulse_energy_regen_timer = maxf(_pulse_energy_regen_timer - delta, 0.0)
+
+	if Input.is_action_just_pressed(&"correct_pulse") and can_cast_pulse():
+		try_cast_pulse()
+	elif _pulse_damage_lock_timer <= 0.0 and _pulse_energy_regen_timer <= 0.0 and pulse_energy < max_pulse_energy:
+		_set_pulse_energy(pulse_energy + pulse_energy_regen_rate * delta)
+
+	var locked_now: bool = _pulse_damage_lock_timer > 0.0
+	if locked_now != _last_pulse_lock_state:
+		_last_pulse_lock_state = locked_now
+		GameState.notify_player_pulse_energy(pulse_energy, max_pulse_energy, locked_now)
 
 	if _pulse_active_timer > 0.0:
 		_scan_pulse_overlaps()
@@ -413,6 +525,7 @@ func _handle_hazards_and_integrity(delta: float) -> void:
 
 	if taking_env_damage:
 		_dry_timer = 0.0
+		_lock_pulse_energy_from_damage()
 		var in_water_now: bool = is_in_water()
 		_last_damage_cause = &"water" if in_water_now else &"rain"
 		var dmg_rate: float = water_damage_per_sec if in_water_now else rain_damage_per_sec
@@ -466,6 +579,15 @@ func _handle_interactions() -> void:
 		if updated_prompt != _focused_prompt_text:
 			_focused_prompt_text = updated_prompt
 			GameState.notify_interaction_prompt(true, _focused_prompt_text)
+
+	if Input.is_action_just_pressed(&"select_item"):
+		select_next_carried_item()
+
+	if Input.is_action_just_pressed(&"inspect_item"):
+		inspect_selected_item()
+
+	if Input.is_action_just_pressed(&"drop_item"):
+		drop_carried_item()
 
 	if _focused_interactable != null and Input.is_action_just_pressed(&"interact"):
 		var target_to_use: Node2D = _focused_interactable
@@ -594,6 +716,22 @@ func _set_stamina(new_value: float) -> void:
 	GameState.notify_player_stamina(stamina, max_stamina)
 
 
+func _set_pulse_energy(new_value: float) -> void:
+	var clamped: float = clampf(new_value, 0.0, max_pulse_energy)
+	if is_equal_approx(clamped, pulse_energy):
+		return
+	pulse_energy = clamped
+	GameState.notify_player_pulse_energy(pulse_energy, max_pulse_energy, _pulse_damage_lock_timer > 0.0)
+
+
+func _lock_pulse_energy_from_damage() -> void:
+	_pulse_damage_lock_timer = maxf(_pulse_damage_lock_timer, pulse_energy_damage_lock_sec)
+	_pulse_energy_regen_timer = maxf(_pulse_energy_regen_timer, pulse_energy_damage_lock_sec)
+	if not _last_pulse_lock_state:
+		_last_pulse_lock_state = true
+		GameState.notify_player_pulse_energy(pulse_energy, max_pulse_energy, true)
+
+
 func _trigger_death(cause: StringName) -> void:
 	if _is_dead:
 		return
@@ -625,6 +763,56 @@ func _update_animation() -> void:
 		_play_anim(&"run_side" if _is_sprinting_active else &"walk_side")
 	else:
 		_play_anim(&"idle_side")
+
+
+func _on_selected_item_changed(_selected_entry: Dictionary, _selected_index: int, _total_items: int) -> void:
+	_sync_held_item_visual()
+
+
+func _on_inventory_changed() -> void:
+	_sync_held_item_visual()
+
+
+func _sync_held_item_visual() -> void:
+	if _held_item_sprite == null:
+		return
+	if _is_dead:
+		_held_item_sprite.visible = false
+		return
+	var selected: Dictionary = GameState.get_selected_carried_item()
+	if selected.is_empty():
+		_held_item_sprite.visible = false
+		_held_item_sprite.texture = null
+		return
+	var item_type: StringName = StringName(String(selected.get("type", "")))
+	var meta: Dictionary = selected.get("meta", {}) as Dictionary
+	var tex: Texture2D = null
+	match item_type:
+		&"quantum_key":
+			tex = ICON_QUANTUM_KEY
+		&"access_module":
+			tex = ICON_ACCESS_MODULE
+		&"data_document":
+			tex = ICON_PENDRIVE
+		&"false_memory":
+			tex = _memory_icon_atlas
+		&"narrative_relic":
+			var icon_p: String = String(meta.get("icon_path", ""))
+			if not icon_p.is_empty() and ResourceLoader.exists(icon_p):
+				tex = load(icon_p) as Texture2D
+			if tex == null:
+				tex = ICON_RELIC_FALLBACK
+	_held_item_sprite.texture = tex
+	_held_item_sprite.visible = (tex != null)
+	_update_held_item_position(0.0)
+
+
+func _update_held_item_position(delta: float) -> void:
+	if _held_item_pivot == null or _held_item_sprite == null or not _held_item_sprite.visible:
+		return
+	_held_item_bob_clock += delta * 4.2
+	var bob_y: float = sin(_held_item_bob_clock) * 1.6
+	_held_item_pivot.position = Vector2(float(facing_direction) * 11.0, -34.0 + bob_y)
 
 
 func _play_anim(anim_name: StringName) -> void:

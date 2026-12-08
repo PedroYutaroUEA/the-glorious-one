@@ -20,12 +20,29 @@ const HARD_QUESTIONS: Array[Dictionary] = [
 	},
 ]
 
+const SURFACE_ROOM_ORDER: Array[StringName] = [
+	&"s2_surface_west",
+	&"s2_surface_central",
+	&"s2_surface_east",
+	&"s2_surface_outpost",
+]
+
+const FORBIDDEN_NAG_INTERVALS: Array[float] = [26.0, 32.0, 24.0, 35.0]
+const FORBIDDEN_NAG_MESSAGES: Array[String] = [
+	"ALERTA DE CONFORMIDADE: '%s' ainda consta no seu inventário. Selecione com [X] e descarte com [G] imediatamente.",
+	"INTERFERÊNCIA DETECTADA: Reter '%s' compromete o protocolo de Alpha-5. Pressione [G] para abandonar o objeto.",
+	"ORDEM DIRETA DO GUIA_OS: Descarte '%s' com [G] agora e retome a normalização dos habitantes.",
+	"AVISO REITERADO: '%s' contém dados não homologados. Abandone-o com [G] antes que corrompa sua matriz.",
+]
+
 var _visited_sectors: Dictionary = {}
 var _triggered_evasions: Dictionary = {}
 var _question_cycle_index: int = 0
 var _conversion_praise_sent: bool = false
 var _night_warning_sent: bool = false
 var _pending_hunger_timer: float = -1.0
+var _forbidden_nag_timer: float = 26.0
+var _forbidden_nag_index: int = 0
 var _suppress_room_events: bool = false
 
 
@@ -35,6 +52,7 @@ func _ready() -> void:
 	GameState.false_memory_collected.connect(_on_false_memory_collected)
 	GameState.mob_converted.connect(_on_mob_converted)
 	GameState.document_collected.connect(_on_document_collected)
+	GameState.item_dropped.connect(_on_item_dropped)
 	TimeManager.phase_changed.connect(_on_phase_changed)
 
 
@@ -44,6 +62,8 @@ func _process(delta: float) -> void:
 		if _pending_hunger_timer <= 0.0:
 			_pending_hunger_timer = -1.0
 			_trigger_contextual_evasion(&"no_hunger")
+
+	_process_forbidden_item_nag(delta)
 
 
 func ask_next_hard_question() -> bool:
@@ -98,6 +118,8 @@ func export_state() -> Dictionary:
 		"conversion_praise_sent": _conversion_praise_sent,
 		"night_warning_sent": _night_warning_sent,
 		"pending_hunger_timer": _pending_hunger_timer,
+		"forbidden_nag_timer": _forbidden_nag_timer,
+		"forbidden_nag_index": _forbidden_nag_index,
 	}
 
 
@@ -121,21 +143,159 @@ func restore_state(state: Dictionary) -> void:
 	_conversion_praise_sent = bool(state.get("conversion_praise_sent", false))
 	_night_warning_sent = bool(state.get("night_warning_sent", false))
 	_pending_hunger_timer = float(state.get("pending_hunger_timer", -1.0))
+	_forbidden_nag_timer = maxf(float(state.get("forbidden_nag_timer", 26.0)), 1.0)
+	_forbidden_nag_index = maxi(int(state.get("forbidden_nag_index", 0)), 0)
 
 
-func _on_room_changed(_room_id: StringName, sector: GameState.SectorId, _room_bounds: Rect2) -> void:
+func trigger_forbidden_item_nag() -> bool:
+	if (
+		GuideManager.is_terminated
+		or GuideManager.is_offline
+		or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
+		or GameState.truth_discovered
+		or GameState.active_ending != GameState.EndingType.NONE
+	):
+		return false
+	if not GameState.has_any_forbidden_item():
+		return false
+	var item_name: String = GameState.get_carried_forbidden_item_name()
+	if item_name.is_empty():
+		return false
+	var template: String = FORBIDDEN_NAG_MESSAGES[_forbidden_nag_index % FORBIDDEN_NAG_MESSAGES.size()]
+	_forbidden_nag_index = (_forbidden_nag_index + 1) % FORBIDDEN_NAG_MESSAGES.size()
+	_forbidden_nag_timer = FORBIDDEN_NAG_INTERVALS[_forbidden_nag_index % FORBIDDEN_NAG_INTERVALS.size()]
+	GuideManager.push_warning(template % item_name, 4.2)
+	return true
+
+
+func _process_forbidden_item_nag(delta: float) -> void:
+	if (
+		_suppress_room_events
+		or GuideManager.is_terminated
+		or GuideManager.is_offline
+		or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
+		or GameState.truth_discovered
+		or GameState.active_ending != GameState.EndingType.NONE
+	):
+		return
+	if not GameState.has_any_forbidden_item():
+		_forbidden_nag_timer = FORBIDDEN_NAG_INTERVALS[0]
+		return
+	_forbidden_nag_timer -= delta
+	if _forbidden_nag_timer <= 0.0:
+		trigger_forbidden_item_nag()
+
+
+func update_surface_directional_hint(room_id: StringName) -> void:
+	if GuideManager.is_terminated or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
+		return
+	if GameState.truth_discovered:
+		GuideManager.set_directional_hint(false)
+		return
+	var idx: int = SURFACE_ROOM_ORDER.find(room_id)
+	if idx == -1:
+		return
+	var here_rem: int = GameState.get_unconverted_quota_in_room(room_id)
+	var east_rem: int = 0
+	for i: int in range(idx + 1, SURFACE_ROOM_ORDER.size()):
+		east_rem += GameState.get_unconverted_quota_in_room(SURFACE_ROOM_ORDER[i])
+	var west_rem: int = 0
+	for i: int in range(0, idx):
+		west_rem += GameState.get_unconverted_quota_in_room(SURFACE_ROOM_ORDER[i])
+
+	if here_rem > 0:
+		GuideManager.set_directional_hint(true, Vector2.ZERO, "NORMALIZAR SETOR (%d REST.)" % here_rem)
+	elif east_rem > 0:
+		GuideManager.set_directional_hint(true, Vector2.RIGHT, "PROSSEGUIR LESTE (%d REST.)" % east_rem)
+	elif west_rem > 0:
+		GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR OESTE (%d REST.)" % west_rem)
+	else:
+		GuideManager.set_directional_hint(false)
+
+
+func _on_room_changed(room_id: StringName, sector: GameState.SectorId, _room_bounds: Rect2) -> void:
 	if _suppress_room_events:
 		return
 	if GuideManager.is_terminated or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 
-	var first_visit: bool = not _visited_sectors.has(sector)
+	var first_sector_visit: bool = not _visited_sectors.has(sector)
 	_visited_sectors[sector] = true
+
+	match room_id:
+		&"s1_capsule":
+			GuideManager.set_directional_hint(true, Vector2.RIGHT, "SAÍDA -> CAVERNAS")
+			if first_sector_visit:
+				GuideManager.push_message(
+					"Unidade Meowl #07 ativa. Use [A/D] mover, [Espaço] pular e [E] na alavanca para abrir a comporta. Inspecione a cápsula ou pressione [Q] se houver dúvidas.",
+					GuideManager.MessageType.HINT,
+					5.5
+				)
+			return
+		&"s1_cave":
+			GuideManager.set_directional_hint(true, Vector2.RIGHT, "POÇO -> SUPERFÍCIE")
+			if first_sector_visit:
+				GuideManager.push_message(
+					"Cavernas de acesso ao poço. Evite poças d'água e dispare [F/LMB] Pulso de Correção no sensor da comporta a leste.",
+					GuideManager.MessageType.HINT,
+					5.0
+				)
+			return
+		&"s1_shaft":
+			GuideManager.set_directional_hint(true, Vector2.RIGHT, "SUBIR -> SUPERFÍCIE")
+			return
+		&"s2_ruins_detour":
+			GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR À SUPERFÍCIE")
+			GuideManager.push_warning(
+				"DESOBEDIÊNCIA DETECTADA: Ruínas subterrâneas fora da rota autorizada. Abandone o desvio e retorne à superfície.",
+				4.2
+			)
+			return
+		&"s2_ruins_depths":
+			GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR À SUPERFÍCIE")
+			GuideManager.push_warning(
+				"INTERFERÊNCIA CRESCENTE: Galeria de drenagem sem manutenção. Retorne imediatamente à superfície.",
+				4.2
+			)
+			return
+		&"s2_surface_west":
+			update_surface_directional_hint(room_id)
+			if first_sector_visit:
+				GuideManager.push_message(
+					"Superfície de Alpha-5 alcançada. Anomalias biológicas detectadas — avance até o Posto Avançado Leste aplicando [F] Pulso de Correção.",
+					GuideManager.MessageType.DIALOG,
+					5.0
+				)
+				if not _triggered_evasions.has(&"no_hunger") and _pending_hunger_timer < 0.0:
+					_pending_hunger_timer = 7.5
+			return
+		&"s2_surface_central", &"s2_surface_east":
+			update_surface_directional_hint(room_id)
+			return
+		&"s2_surface_outpost":
+			update_surface_directional_hint(room_id)
+			if not GameState.truth_discovered and not _triggered_evasions.has(&"outpost_briefing"):
+				_triggered_evasions[&"outpost_briefing"] = true
+				GuideManager.push_message(
+					"Posto Avançado Leste alcançado — perímetro final da superfície. Normalize os habitantes restantes e ignore as sucatas industriais no pavimento superior.",
+					GuideManager.MessageType.DIALOG,
+					4.8
+				)
+			return
+		&"s3_bunker_corridor", &"s3_bunker_vault":
+			GuideManager.set_directional_hint(false)
+			if first_sector_visit:
+				GuideManager.push_message(
+					"ERRO DE TELEMETRIA: Setor restrito sem cobertura do GUIA_OS... retorne imediatamente.",
+					GuideManager.MessageType.SYSTEM_GLITCH,
+					4.0
+				)
+			return
 
 	match sector:
 		GameState.SectorId.CAPSULE:
 			GuideManager.set_directional_hint(true, Vector2.RIGHT, "SAÍDA -> SUPERFÍCIE")
-			if first_visit:
+			if first_sector_visit:
 				GuideManager.push_message(
 					"Unidade Meowl #07 ativa. Use [A/D] mover, [Espaço] pular e [F/LMB] Pulso de Correção no sensor ou [E] na alavanca.",
 					GuideManager.MessageType.HINT,
@@ -143,7 +303,7 @@ func _on_room_changed(_room_id: StringName, sector: GameState.SectorId, _room_bo
 				)
 		GameState.SectorId.SURFACE:
 			GuideManager.set_directional_hint(true, Vector2.RIGHT, "CORRIGIR ANOMALIAS")
-			if first_visit:
+			if first_sector_visit:
 				GuideManager.push_message(
 					"Superfície de Alpha-5 alcançada. Anomalias biológicas detectadas — aplique [F] Pulso de Correção para normalizá-las.",
 					GuideManager.MessageType.DIALOG,
@@ -153,7 +313,7 @@ func _on_room_changed(_room_id: StringName, sector: GameState.SectorId, _room_bo
 					_pending_hunger_timer = 7.5
 		GameState.SectorId.HIDDEN_TERMINAL:
 			GuideManager.set_directional_hint(false)
-			if first_visit:
+			if first_sector_visit:
 				GuideManager.push_message(
 					"ERRO DE TELEMETRIA: Setor restrito sem cobertura do GUIA_OS... retorne imediatamente.",
 					GuideManager.MessageType.SYSTEM_GLITCH,
@@ -171,16 +331,44 @@ func _on_false_memory_collected(_memory_id: StringName, total_collected: int) ->
 		_pending_hunger_timer = 4.3
 
 
-func _on_mob_converted(total_converted: int, _total_required: int) -> void:
-	if _conversion_praise_sent or GameState.truth_discovered:
+func _on_mob_converted(total_converted: int, total_required: int) -> void:
+	if SURFACE_ROOM_ORDER.has(GameState.current_room_id):
+		update_surface_directional_hint(GameState.current_room_id)
+	if GameState.truth_discovered or GameState.active_ending != GameState.EndingType.NONE:
 		return
-	if total_converted >= 1:
+	if total_converted >= 1 and not _conversion_praise_sent:
 		_conversion_praise_sent = true
+		var suffix: String = " (%d/%d)" % [total_converted, total_required] if total_required > 0 else ""
 		GuideManager.push_message(
-			"Normalização confirmada. Excelente obediência, Unidade #07. Continue padronizando os habitantes.",
+			"Normalização confirmada%s. Excelente obediência, Unidade #07. Continue padronizando os habitantes." % suffix,
 			GuideManager.MessageType.DIALOG,
 			4.0
 		)
+	elif total_required > 0 and total_converted > 1 and total_converted < total_required:
+		GuideManager.push_message(
+			"Protocolo de padronização em curso: %d/%d habitantes da superfície normalizados." % [total_converted, total_required],
+			GuideManager.MessageType.HINT,
+			3.0
+		)
+
+
+func _on_item_dropped(entry: Dictionary) -> void:
+	if (
+		GuideManager.is_terminated
+		or GuideManager.is_offline
+		or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
+		or GameState.truth_discovered
+	):
+		return
+	var item_type: StringName = StringName(String(entry.get("type", "")))
+	if GameState.is_forbidden_item_type(item_type):
+		_forbidden_nag_timer = FORBIDDEN_NAG_INTERVALS[0]
+		if not GameState.has_any_forbidden_item():
+			GuideManager.push_message(
+				"Descarte confirmado. Conformidade do núcleo restaurada — retome a rota autorizada.",
+				GuideManager.MessageType.DIALOG,
+				3.6
+			)
 
 
 func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _total: int) -> void:

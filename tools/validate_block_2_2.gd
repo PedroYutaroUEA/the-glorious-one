@@ -78,11 +78,23 @@ func _run() -> void:
 	var bg_assets: Array[String] = [
 		"res://assets/backgrounds/sector1_bg.png",
 		"res://assets/backgrounds/sector1_mg.png",
+		"res://assets/backgrounds/sector1_bg_v2.png",
+		"res://assets/backgrounds/sector1_mg_v2.png",
+		"res://assets/backgrounds/sector1_tall_bg.png",
+		"res://assets/backgrounds/sector1_tall_mg.png",
 		"res://assets/backgrounds/sector2_bg.png",
 		"res://assets/backgrounds/sector2_mg.png",
+		"res://assets/backgrounds/sector2_bg_v2.png",
+		"res://assets/backgrounds/sector2_mg_v2.png",
+		"res://assets/backgrounds/sector2_bg_v3.png",
+		"res://assets/backgrounds/sector2_mg_v3.png",
+		"res://assets/backgrounds/sector2_interior_bg.png",
+		"res://assets/backgrounds/sector2_interior_mg.png",
 		"res://assets/backgrounds/sector3_bg.png",
 		"res://assets/backgrounds/sector3_bg_tileable.png",
 		"res://assets/backgrounds/sector3_mg.png",
+		"res://assets/backgrounds/sector3_bg_v2.png",
+		"res://assets/backgrounds/sector3_mg_v2.png",
 		"res://assets/backgrounds/fg_framing_universal.png",
 		"res://assets/backgrounds/fg_vertical_shaft.png",
 		"res://assets/backgrounds/fg_horizontal_corridor.png",
@@ -130,8 +142,9 @@ func _run() -> void:
 	var parallax: SectorParallax = main.get_node("SectorParallax") as SectorParallax
 	var cam: RoomCamera = main.get_node("RoomCamera") as RoomCamera
 	var player: Player = main.get_node("Player") as Player
-	var room_s1: BaseRoom = main.get_node("Rooms/RoomSector1") as BaseRoom
-	var room_s2: BaseRoom = main.get_node("Rooms/RoomSector2") as BaseRoom
+	var room_s1: BaseRoom = main.get_node("Rooms/RoomS1Capsule") as BaseRoom
+	var room_s2: BaseRoom = main.get_node("Rooms/RoomS2SurfaceWest") as BaseRoom
+	var room_s3: BaseRoom = main.get_node("Rooms/RoomS3BunkerVault") as BaseRoom
 
 	# 2. Initial Sector 1 (432x240, FG_BOX, static camera) — verify screen-space coverage!
 	_assert(cam.is_static_framing(), "S1 locks RoomCamera in static framing mode")
@@ -143,7 +156,7 @@ func _run() -> void:
 	_assert(parallax.fg_parallax.repeat_size == Vector2.ZERO, "S1 FG_BOX has repeat_size == ZERO")
 	_assert(parallax.fg_parallax.scroll_scale == Vector2(1.0, 1.0), "S1 FG_BOX scroll_scale == (1,1)")
 	_assert(RenderingServer.get_default_clear_color().is_equal_approx(SectorParallax.CLEAR_COLOR_S1), "S1 clear color == #141A21")
-	_assert(parallax.current_room_seed == GameState.get_room_seed(&"sector_1"), "S1 room_seed matches GameState")
+	_assert(parallax.current_room_seed == GameState.get_room_seed(&"s1_capsule"), "S1 room_seed matches GameState")
 	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S1_BG, "S1 BG texture index 0 preserved")
 	_assert_layer_covers_screen(parallax.bg_parallax, parallax.bg_sprite, "S1(initial) BG")
 	_assert_layer_covers_screen(parallax.mg_parallax, parallax.mg_sprite, "S1(initial) MG")
@@ -157,7 +170,7 @@ func _run() -> void:
 	_assert(pick_1 == pick_2, "Deterministic variant hook returns identical texture for same room_seed")
 
 	# 4. Transition S1 -> S2 (1296x240, open surface, no FG) — check left, mid & right camera scroll!
-	main._enter_room(room_s2, Vector2(452.0, 208.0), false)
+	main._enter_room(room_s2, room_s2.get_spawn_position(&"default"), false)
 	await get_tree().process_frame
 	_assert(curtain.is_active(), "TransitionCurtain active during transition S1->S2")
 	_assert(player._transition_frozen, "Player frozen during TransitionCurtain fade")
@@ -175,8 +188,9 @@ func _run() -> void:
 	_assert_layer_covers_screen(parallax.mg_parallax, parallax.mg_sprite, "S2(left) MG")
 
 	# Scroll player across Sector 2 middle and far right
-	for test_x: float in [1080.0, 1680.0]:
-		player.global_position = Vector2(test_x, 208.0)
+	for offset_x: float in [648.0, 1248.0]:
+		var test_x: float = room_s2.global_position.x + offset_x
+		player.global_position = Vector2(test_x, room_s2.global_position.y + 160.0)
 		cam.snap_to_bounds(room_s2.get_world_bounds(), true)
 		parallax.sync_to_camera()
 		await get_tree().process_frame
@@ -198,13 +212,10 @@ func _run() -> void:
 
 	# 6. Transition to Sector 3 (864x240, FG_HORIZONTAL_CORRIDOR) — check left & right!
 	main._transition_cooldown = 0.0
-	main._jump_to_next_sector()
-	await get_tree().create_timer(0.35).timeout
-	main._transition_cooldown = 0.0
-	main._jump_to_next_sector()
+	main._enter_room(room_s3, room_s3.get_spawn_position(&"default"), false)
 	await get_tree().create_timer(0.35).timeout
 	await get_tree().process_frame
-	_assert(GameState.current_room_id == &"sector_3", "Reached sector_3 via Tab cycle")
+	_assert(GameState.current_room_id == &"s3_bunker_vault", "Reached s3_bunker_vault")
 	_assert(not cam.is_static_framing(), "S3 keeps RoomCamera movable for corridor")
 	_assert(parallax.current_fg_profile == BaseRoom.FGProfile.FG_HORIZONTAL_CORRIDOR, "S3 FGProfile == FG_HORIZONTAL_CORRIDOR")
 	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S3_BG_TILEABLE, "S3 uses sector3_bg_tileable.png")
@@ -217,8 +228,7 @@ func _run() -> void:
 	_assert_layer_covers_screen(parallax.mg_parallax, parallax.mg_sprite, "S3(left) MG")
 	_assert_layer_covers_screen(parallax.fg_parallax, parallax.fg_sprite, "S3(left) FG_HORIZONTAL_CORRIDOR")
 
-	var room_s3: BaseRoom = main.get_node("Rooms/RoomSector3") as BaseRoom
-	player.global_position = Vector2(2520.0, 208.0)
+	player.global_position = room_s3.global_position + Vector2(792.0, 208.0)
 	cam.snap_to_bounds(room_s3.get_world_bounds(), true)
 	parallax.sync_to_camera()
 	await get_tree().process_frame
@@ -254,26 +264,34 @@ func _run() -> void:
 	_assert_layer_covers_screen(parallax.fg_parallax, parallax.fg_sprite, "OffOriginBox FG_BOX")
 
 	# 9. Sector 2 submerged water basin floor & escape check (prevents void fall)
-	main._enter_room(room_s2, Vector2(432.0 + 28.0 * 16.0, 180.0), true)
-	await get_tree().process_frame
-	for _i: int in range(90):
-		await get_tree().physics_frame
-	_assert(absf(player.global_position.y - 224.0) <= 1.5 and player.is_on_floor(), "S2 water basin floor catches player at y=%.2f" % player.global_position.y)
-	_assert(player.is_in_water(), "Player detected in water on S2 basin floor")
-	Input.action_press(&"move_left")
-	var escaped_pool: bool = false
-	for i: int in range(180):
-		if i % 30 == 10:
-			Input.action_press(&"jump")
-		elif i % 30 == 25:
-			Input.action_release(&"jump")
-		await get_tree().physics_frame
-		if player.is_on_floor() and player.global_position.y <= 209.0:
-			escaped_pool = true
-			break
-	Input.action_release(&"move_left")
-	Input.action_release(&"jump")
-	_assert(escaped_pool, "Player can jump out of S2 water basin onto bank")
+	var s2_water_cells: Array[Vector2i] = room_s2.hazard_layer.get_used_cells()
+	_assert(not s2_water_cells.is_empty(), "S2 has generated water basin cells")
+	if not s2_water_cells.is_empty():
+		var target_water: Vector2i = s2_water_cells[0]
+		var drop_pos: Vector2 = room_s2.global_position + Vector2(float(target_water.x * 16 + 8), float(maxi(1, target_water.y - 2) * 16))
+		main._enter_room(room_s2, drop_pos, true)
+		await get_tree().process_frame
+		var landed_in_water: bool = false
+		for _i: int in range(90):
+			await get_tree().physics_frame
+			if player.is_on_floor() and player.is_in_water():
+				landed_in_water = true
+				break
+		_assert(landed_in_water, "S2 water basin floor catches player in water at y=%.2f" % player.global_position.y)
+		Input.action_press(&"move_left")
+		var escaped_pool: bool = false
+		for i: int in range(180):
+			if i % 30 == 10:
+				Input.action_press(&"jump")
+			elif i % 30 == 25:
+				Input.action_release(&"jump")
+			await get_tree().physics_frame
+			if player.is_on_floor() and not player.is_in_water():
+				escaped_pool = true
+				break
+		Input.action_release(&"move_left")
+		Input.action_release(&"jump")
+		_assert(escaped_pool, "Player can jump out of S2 water basin onto bank")
 
 	main.queue_free()
 	_finish()

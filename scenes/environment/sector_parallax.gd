@@ -12,18 +12,31 @@ const COLOR_ENDING_THREE: Color = Color("#FFFFFF")
 
 const CLEAR_COLOR_S1: Color = Color("#141A21")
 const CLEAR_COLOR_S2: Color = Color("#6A777A")
+const CLEAR_COLOR_S2_INTERIOR: Color = Color("#192022")
 const CLEAR_COLOR_S3: Color = Color("#161B1F")
 
 const TEX_FG_UNIVERSAL: Texture2D = preload("res://assets/backgrounds/fg_framing_universal.png")
 const TEX_FG_VERTICAL_SHAFT: Texture2D = preload("res://assets/backgrounds/fg_vertical_shaft.png")
 const TEX_FG_HORIZONTAL_CORRIDOR: Texture2D = preload("res://assets/backgrounds/fg_horizontal_corridor.png")
 const TEX_S1_BG: Texture2D = preload("res://assets/backgrounds/sector1_bg.png")
+const TEX_S1_BG_V2: Texture2D = preload("res://assets/backgrounds/sector1_bg_v2.png")
 const TEX_S1_MG: Texture2D = preload("res://assets/backgrounds/sector1_mg.png")
+const TEX_S1_MG_V2: Texture2D = preload("res://assets/backgrounds/sector1_mg_v2.png")
+const TEX_S1_TALL_BG: Texture2D = preload("res://assets/backgrounds/sector1_tall_bg.png")
+const TEX_S1_TALL_MG: Texture2D = preload("res://assets/backgrounds/sector1_tall_mg.png")
 const TEX_S2_BG: Texture2D = preload("res://assets/backgrounds/sector2_bg.png")
+const TEX_S2_BG_V2: Texture2D = preload("res://assets/backgrounds/sector2_bg_v2.png")
+const TEX_S2_BG_V3: Texture2D = preload("res://assets/backgrounds/sector2_bg_v3.png")
 const TEX_S2_MG: Texture2D = preload("res://assets/backgrounds/sector2_mg.png")
+const TEX_S2_MG_V2: Texture2D = preload("res://assets/backgrounds/sector2_mg_v2.png")
+const TEX_S2_MG_V3: Texture2D = preload("res://assets/backgrounds/sector2_mg_v3.png")
+const TEX_S2_INTERIOR_BG: Texture2D = preload("res://assets/backgrounds/sector2_interior_bg.png")
+const TEX_S2_INTERIOR_MG: Texture2D = preload("res://assets/backgrounds/sector2_interior_mg.png")
 const TEX_S3_BG: Texture2D = preload("res://assets/backgrounds/sector3_bg.png")
 const TEX_S3_BG_TILEABLE: Texture2D = preload("res://assets/backgrounds/sector3_bg_tileable.png")
+const TEX_S3_BG_V2: Texture2D = preload("res://assets/backgrounds/sector3_bg_v2.png")
 const TEX_S3_MG: Texture2D = preload("res://assets/backgrounds/sector3_mg.png")
+const TEX_S3_MG_V2: Texture2D = preload("res://assets/backgrounds/sector3_mg_v2.png")
 
 @export_range(1, 3) var initial_sector: int = 1
 @export var sync_with_game_state: bool = true
@@ -31,13 +44,13 @@ const TEX_S3_MG: Texture2D = preload("res://assets/backgrounds/sector3_mg.png")
 @export var modulate_transition_sec: float = 0.8
 
 @export_group("Deterministic Variant Pools (Index 0 = Base)")
-@export var sector1_bg_variants: Array[Texture2D] = [TEX_S1_BG]
-@export var sector1_mg_variants: Array[Texture2D] = [TEX_S1_MG]
-@export var sector2_bg_variants: Array[Texture2D] = [TEX_S2_BG]
-@export var sector2_mg_variants: Array[Texture2D] = [TEX_S2_MG]
-@export var sector3_bg_variants: Array[Texture2D] = [TEX_S3_BG]
-@export var sector3_bg_tileable_variants: Array[Texture2D] = [TEX_S3_BG_TILEABLE]
-@export var sector3_mg_variants: Array[Texture2D] = [TEX_S3_MG]
+@export var sector1_bg_variants: Array[Texture2D] = [TEX_S1_BG, TEX_S1_BG_V2]
+@export var sector1_mg_variants: Array[Texture2D] = [TEX_S1_MG, TEX_S1_MG_V2]
+@export var sector2_bg_variants: Array[Texture2D] = [TEX_S2_BG, TEX_S2_BG_V2, TEX_S2_BG_V3]
+@export var sector2_mg_variants: Array[Texture2D] = [TEX_S2_MG, TEX_S2_MG_V2, TEX_S2_MG_V3]
+@export var sector3_bg_variants: Array[Texture2D] = [TEX_S3_BG, TEX_S3_BG_V2]
+@export var sector3_bg_tileable_variants: Array[Texture2D] = [TEX_S3_BG_TILEABLE, TEX_S3_BG_V2]
+@export var sector3_mg_variants: Array[Texture2D] = [TEX_S3_MG, TEX_S3_MG_V2]
 @export var fg_box_variants: Array[Texture2D] = [TEX_FG_UNIVERSAL]
 @export var fg_vertical_shaft_variants: Array[Texture2D] = [TEX_FG_VERTICAL_SHAFT]
 @export var fg_horizontal_corridor_variants: Array[Texture2D] = [TEX_FG_HORIZONTAL_CORRIDOR]
@@ -55,6 +68,8 @@ var current_room_seed: int = 0
 var current_fg_profile: BaseRoom.FGProfile = BaseRoom.FGProfile.NONE
 var current_climate_label: String = "DAY (#CBD4CE)"
 var _pending_fg_profile: BaseRoom.FGProfile = BaseRoom.FGProfile.FG_BOX
+var _pending_room_sheltered: bool = false
+var _pending_variant_override: int = -1
 var _ending_three_active: bool = false
 var _modulate_tween: Tween = null
 
@@ -120,26 +135,48 @@ func set_pending_foreground_profile(has_fg: bool, profile: BaseRoom.FGProfile) -
 	_pending_fg_profile = profile if has_fg else BaseRoom.FGProfile.NONE
 
 
-func apply_sector(sector_id: int, use_tileable_bg: bool = false, room_seed: int = 0) -> void:
+func set_pending_room_visual_context(is_sheltered: bool, variant_override: int = -1) -> void:
+	_pending_room_sheltered = is_sheltered
+	_pending_variant_override = variant_override
+
+
+func apply_sector(
+	sector_id: int,
+	use_tileable_bg: bool = false,
+	room_seed: int = 0,
+	is_tall_room: bool = false,
+	is_sheltered_room: bool = false,
+	variant_override: int = -1
+) -> void:
 	var clamped_id: int = clampi(sector_id, 1, 3)
 	current_sector_id = clamped_id
 	current_room_seed = room_seed
 
 	match clamped_id:
 		1:
-			bg_sprite.texture = _pick_variant(sector1_bg_variants, TEX_S1_BG, room_seed, 11)
-			mg_sprite.texture = _pick_variant(sector1_mg_variants, TEX_S1_MG, room_seed, 17)
+			if is_tall_room:
+				bg_sprite.texture = TEX_S1_TALL_BG
+				mg_sprite.texture = TEX_S1_TALL_MG
+			else:
+				bg_sprite.texture = _pick_variant_indexed(sector1_bg_variants, TEX_S1_BG, room_seed, 11, variant_override)
+				mg_sprite.texture = _pick_variant_indexed(sector1_mg_variants, TEX_S1_MG, room_seed, 17, variant_override)
 			RenderingServer.set_default_clear_color(CLEAR_COLOR_S1)
 		2:
-			bg_sprite.texture = _pick_variant(sector2_bg_variants, TEX_S2_BG, room_seed, 23)
-			mg_sprite.texture = _pick_variant(sector2_mg_variants, TEX_S2_MG, room_seed, 29)
-			RenderingServer.set_default_clear_color(CLEAR_COLOR_S2)
+			if is_sheltered_room or is_tall_room:
+				# Sheltered/tall ruins rooms use vertically & horizontally seamless interior masonry (zero sky seam).
+				bg_sprite.texture = TEX_S2_INTERIOR_BG
+				mg_sprite.texture = TEX_S2_INTERIOR_MG
+				RenderingServer.set_default_clear_color(CLEAR_COLOR_S2_INTERIOR)
+			else:
+				bg_sprite.texture = _pick_variant_indexed(sector2_bg_variants, TEX_S2_BG, room_seed, 23, variant_override)
+				mg_sprite.texture = _pick_variant_indexed(sector2_mg_variants, TEX_S2_MG, room_seed, 29, variant_override)
+				RenderingServer.set_default_clear_color(CLEAR_COLOR_S2)
 		3:
 			if use_tileable_bg:
-				bg_sprite.texture = _pick_variant(sector3_bg_tileable_variants, TEX_S3_BG_TILEABLE, room_seed, 31)
+				bg_sprite.texture = _pick_variant_indexed(sector3_bg_tileable_variants, TEX_S3_BG_TILEABLE, room_seed, 31, variant_override)
 			else:
-				bg_sprite.texture = _pick_variant(sector3_bg_variants, TEX_S3_BG, room_seed, 37)
-			mg_sprite.texture = _pick_variant(sector3_mg_variants, TEX_S3_MG, room_seed, 41)
+				bg_sprite.texture = _pick_variant_indexed(sector3_bg_variants, TEX_S3_BG, room_seed, 37, variant_override)
+			mg_sprite.texture = _pick_variant_indexed(sector3_mg_variants, TEX_S3_MG, room_seed, 41, variant_override)
 			RenderingServer.set_default_clear_color(CLEAR_COLOR_S3)
 
 	sector_applied.emit(current_sector_id)
@@ -175,7 +212,8 @@ func _on_room_changed(room_id: StringName, sector: GameState.SectorId, room_boun
 			if room_bounds.size.x > TILE_WIDTH:
 				tileable_bg = true
 
-	apply_sector(mapped_sector, tileable_bg, room_seed)
+	var is_tall: bool = room_bounds.size.y > TILE_HEIGHT + 0.5
+	apply_sector(mapped_sector, tileable_bg, room_seed, is_tall, _pending_room_sheltered, _pending_variant_override)
 	_calibrate_parallax_for_room(room_bounds, _pending_fg_profile, room_seed)
 	sync_to_camera()
 
@@ -229,6 +267,21 @@ func _calibrate_parallax_for_room(
 			fg_parallax.repeat_size = Vector2(TILE_WIDTH, 0.0)
 			fg_parallax.repeat_times = horiz_repeats
 			fg_parallax.scroll_offset = Vector2.ZERO
+
+
+func _pick_variant_indexed(
+	variants: Array[Texture2D],
+	fallback: Texture2D,
+	room_seed: int,
+	salt: int = 0,
+	variant_override: int = -1
+) -> Texture2D:
+	if variants.is_empty():
+		return fallback
+	if variant_override >= 0:
+		var chosen_ov: Texture2D = variants[posmod(variant_override, variants.size())]
+		return chosen_ov if chosen_ov != null else fallback
+	return _pick_variant(variants, fallback, room_seed, salt)
 
 
 func _pick_variant(
