@@ -61,8 +61,18 @@ func _ready() -> void:
 func _connect_autosave_signals() -> void:
 	if not GameState.quantum_key_acquired.is_connected(_on_quantum_key_acquired):
 		GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
+	if not GameState.complementary_key_acquired.is_connected(_on_complementary_key_acquired):
+		GameState.complementary_key_acquired.connect(_on_complementary_key_acquired)
 	if not GameState.access_module_acquired.is_connected(_on_access_module_acquired):
 		GameState.access_module_acquired.connect(_on_access_module_acquired)
+	if not GameState.root_card_acquired.is_connected(_on_root_card_acquired):
+		GameState.root_card_acquired.connect(_on_root_card_acquired)
+	if not GameState.restore_drive_acquired.is_connected(_on_restore_drive_acquired):
+		GameState.restore_drive_acquired.connect(_on_restore_drive_acquired)
+	if not GameState.consolidation_completed_changed.is_connected(_on_consolidation_completed_changed):
+		GameState.consolidation_completed_changed.connect(_on_consolidation_completed_changed)
+	if not GameState.nexus_bridge_state_changed.is_connected(_on_nexus_bridge_state_changed):
+		GameState.nexus_bridge_state_changed.connect(_on_nexus_bridge_state_changed)
 	if not GameState.document_collected.is_connected(_on_document_collected):
 		GameState.document_collected.connect(_on_document_collected)
 	if not GameState.document_decrypted.is_connected(_on_document_decrypted):
@@ -362,7 +372,11 @@ func build_save_payload() -> Dictionary:
 			"mobs_converted": int(GameState.mobs_converted),
 			"total_surface_mobs": int(GameState.total_surface_mobs),
 			"has_quantum_key": bool(GameState.has_quantum_key),
+			"has_complementary_key": bool(GameState.has_complementary_key),
 			"has_access_module": bool(GameState.has_access_module),
+			"has_root_card": bool(GameState.has_root_card),
+			"has_restore_drive": bool(GameState.has_restore_drive),
+			"consolidation_completed": bool(GameState.consolidation_completed),
 			"truth_discovered": bool(GameState.truth_discovered),
 			"abyss_access_unlocked": bool(GameState.abyss_access_unlocked),
 			"upper_bunker_access_unlocked": bool(GameState.upper_bunker_access_unlocked),
@@ -549,7 +563,11 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 			"mobs_converted": maxi(int(round(float(gs_dict.get("mobs_converted", 0)))), 0),
 			"total_surface_mobs": maxi(int(round(float(gs_dict.get("total_surface_mobs", 0)))), 0),
 			"has_quantum_key": bool(gs_dict.get("has_quantum_key", false)),
+			"has_complementary_key": bool(gs_dict.get("has_complementary_key", false)),
 			"has_access_module": bool(gs_dict.get("has_access_module", false)),
+			"has_root_card": bool(gs_dict.get("has_root_card", false)),
+			"has_restore_drive": bool(gs_dict.get("has_restore_drive", false)),
+			"consolidation_completed": bool(gs_dict.get("consolidation_completed", false)),
 			"truth_discovered": bool(gs_dict.get("truth_discovered", false)),
 			"abyss_access_unlocked": bool(gs_dict.get("abyss_access_unlocked", bool(gs_dict.get("truth_discovered", false)))),
 			"upper_bunker_access_unlocked": bool(gs_dict.get("upper_bunker_access_unlocked", bool(gs_dict.get("truth_discovered", false)))),
@@ -596,7 +614,11 @@ func apply_autoload_state(data: Dictionary) -> void:
 	GameState.mobs_converted = int(gs_data["mobs_converted"])
 	GameState.total_surface_mobs = int(gs_data["total_surface_mobs"])
 	GameState.has_quantum_key = bool(gs_data["has_quantum_key"])
+	GameState.has_complementary_key = bool(gs_data.get("has_complementary_key", false))
 	GameState.has_access_module = bool(gs_data.get("has_access_module", false))
+	GameState.has_root_card = bool(gs_data.get("has_root_card", false))
+	GameState.has_restore_drive = bool(gs_data.get("has_restore_drive", false))
+	GameState.consolidation_completed = bool(gs_data.get("consolidation_completed", false))
 	GameState.truth_discovered = bool(gs_data["truth_discovered"])
 	GameState.abyss_access_unlocked = bool(gs_data.get("abyss_access_unlocked", GameState.truth_discovered))
 	GameState.upper_bunker_access_unlocked = bool(gs_data.get("upper_bunker_access_unlocked", GameState.truth_discovered))
@@ -720,8 +742,29 @@ func _on_quantum_key_acquired() -> void:
 	request_autosave(&"quantum_key")
 
 
+func _on_complementary_key_acquired() -> void:
+	request_autosave(&"complementary_key")
+
+
 func _on_access_module_acquired() -> void:
 	request_autosave(&"access_module")
+
+
+func _on_root_card_acquired() -> void:
+	request_autosave(&"root_card")
+
+
+func _on_restore_drive_acquired() -> void:
+	request_autosave(&"restore_drive")
+
+
+func _on_consolidation_completed_changed(completed: bool) -> void:
+	if completed:
+		request_autosave(&"consolidation_complete")
+
+
+func _on_nexus_bridge_state_changed(_extended: bool) -> void:
+	request_autosave(&"nexus_bridge_state")
 
 
 func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _total: int) -> void:
@@ -750,7 +793,7 @@ func _on_item_dropped(_entry: Dictionary) -> void:
 
 
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, _has_key: bool) -> void:
-	if state == &"decrypted" or state == &"sanctuary_truth":
+	if state == &"decrypted" or state == &"sanctuary_truth" or state == &"consolidation_complete":
 		request_autosave(&"rsa_decrypted")
 
 

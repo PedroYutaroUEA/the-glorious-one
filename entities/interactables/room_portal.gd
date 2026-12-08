@@ -9,6 +9,7 @@ const BULKHEAD_DOOR_FRAMES: SpriteFrames = preload("res://assets/sprites/interac
 @export var portal_prompt_text: String = "[E] Entrar"
 @export var is_ground_hatch: bool = false
 @export var requires_upper_bunker_access: bool = false
+@export var allow_stub_interaction: bool = false
 @export var locked_prompt_text: String = "[E] Escotilha de Contingência Selada"
 @export var locked_message_text: String = "Escotilha selada por protocolo de contenção."
 @export var stub_message_text: String = "Escotilha de contingência destravada — rota para o Bunker Superior pronta para o setor seguinte."
@@ -58,7 +59,7 @@ func _sync_portal_style() -> void:
 
 
 func can_interact() -> bool:
-	return interaction_enabled and (target_room_id != &"" or requires_upper_bunker_access)
+	return interaction_enabled and (target_room_id != &"" or requires_upper_bunker_access or allow_stub_interaction)
 
 
 func get_interaction_prompt() -> String:
@@ -78,8 +79,10 @@ func _on_contingency_access_changed(_access_id: StringName, _unlocked: bool) -> 
 func _on_interact(_actor: Node2D) -> void:
 	if _is_contingency_locked():
 		GuideManager.push_message(locked_message_text, GuideManager.MessageType.HINT, 3.0)
+		GameState.notify_interaction_prompt(true, locked_message_text)
 		return
 	if target_room_id == &"":
 		GuideManager.push_message(stub_message_text, GuideManager.MessageType.HINT, 3.5)
+		GameState.notify_interaction_prompt(true, stub_message_text)
 		return
 	GameState.request_room_portal(target_room_id, target_spawn_id)

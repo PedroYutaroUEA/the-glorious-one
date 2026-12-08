@@ -218,7 +218,7 @@ func _on_room_changed(room_id: StringName, sector: GameState.SectorId, room_boun
 			mapped_sector = 2
 		GameState.SectorId.HIDDEN_TERMINAL:
 			mapped_sector = 3
-			if room_bounds.size.x > TILE_WIDTH:
+			if room_bounds.size.x > TILE_WIDTH or room_bounds.size.y > TILE_HEIGHT:
 				tileable_bg = true
 
 	var is_tall: bool = room_bounds.size.y > TILE_HEIGHT + 0.5

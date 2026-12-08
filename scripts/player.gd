@@ -5,7 +5,10 @@ signal pulse_emitted(origin: Vector2, radius: float)
 signal water_state_changed(in_water: bool)
 
 const ICON_QUANTUM_KEY: Texture2D = preload("res://assets/sprites/ui/hud_icon_quantum_key.png")
+const ICON_COMPLEMENTARY_KEY: Texture2D = preload("res://assets/sprites/ui/hud_icon_complementary_key.png")
 const ICON_ACCESS_MODULE: Texture2D = preload("res://assets/sprites/ui/hud_icon_access_module.png")
+const ICON_ROOT_CARD: Texture2D = preload("res://assets/sprites/ui/hud_icon_root_card.png")
+const ICON_RESTORE_DRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_restore_drive.png")
 const ICON_PENDRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_pendrive.png")
 const ICON_RELIC_FALLBACK: Texture2D = preload("res://assets/sprites/ui/hud_icon_relic.png")
 const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collectibles/false_memory.png")
@@ -831,8 +834,14 @@ func _sync_held_item_visual() -> void:
 	match item_type:
 		&"quantum_key":
 			tex = ICON_QUANTUM_KEY
+		&"complementary_key":
+			tex = ICON_COMPLEMENTARY_KEY
 		&"access_module":
 			tex = ICON_ACCESS_MODULE
+		&"root_card":
+			tex = ICON_ROOT_CARD
+		&"restore_drive":
+			tex = ICON_RESTORE_DRIVE
 		&"data_document":
 			tex = ICON_PENDRIVE
 		&"false_memory":

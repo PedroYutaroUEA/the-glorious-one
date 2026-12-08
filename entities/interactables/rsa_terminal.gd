@@ -10,6 +10,7 @@ enum TerminalState {
 enum TerminalMode {
 	RSA_DECRYPT,
 	TRUTH_SANCTUARY,
+	CONSOLIDATION_AUDIT,
 }
 
 signal state_changed(new_state: TerminalState)
@@ -36,6 +37,9 @@ func _restore_persistent_state() -> void:
 	var fallback_name: StringName = _state_to_name(initial_state)
 	var saved_name: StringName = GameState.get_terminal_state(get_persistent_id(), fallback_name)
 	current_state = _name_to_state(saved_name)
+	if terminal_mode == TerminalMode.CONSOLIDATION_AUDIT and GameState.consolidation_completed:
+		current_state = TerminalState.DECRYPTED
+		GameState.set_terminal_state(get_persistent_id(), &"consolidated")
 	if current_state == TerminalState.OFF and not required_mechanism_ids.is_empty():
 		if GameState.are_mechanisms_satisfied(required_mechanism_ids, require_all_mechanisms):
 			current_state = TerminalState.ACTIVE
@@ -48,10 +52,27 @@ func get_interaction_prompt() -> String:
 		match current_state:
 			TerminalState.OFF:
 				return "[E] Terminal de Arquivo (Desligado)"
-			_:
+			TerminalState.DECRYPTED:
 				if GameState.has_quantum_key and not GameState.get_undecrypted_collected_document_ids().is_empty():
 					return "[E] Ler Arquivo & Decriptar Mídia"
 				return "[E] Ler Registro de Arquivo"
+			_:
+				var sanct_eval: Dictionary = GameState.evaluate_sanctuary_requirements()
+				if bool(sanct_eval.get("all_met", false)) or GameState.truth_discovered:
+					if GameState.has_quantum_key and not GameState.get_undecrypted_collected_document_ids().is_empty():
+						return "[E] Autenticar & Ler Arquivo"
+					return "[E] Autenticar & Ler Registro"
+				return "[E] Terminal de Arquivo (Credenciais Pendentes)"
+
+	if terminal_mode == TerminalMode.CONSOLIDATION_AUDIT:
+		if current_state == TerminalState.OFF:
+			return "[E] Terminal de Consolidação (Desligado)"
+		if GameState.consolidation_completed or current_state == TerminalState.DECRYPTED:
+			return "[E] Consultar Registro de Consolidação"
+		var eval: Dictionary = GameState.evaluate_consolidation_requirements()
+		if bool(eval.get("all_met", false)):
+			return "[E] Depositar Dossiê de Auditoria"
+		return "[E] Terminal de Consolidação (Dossiê Incompleto)"
 
 	match current_state:
 		TerminalState.OFF:
@@ -74,6 +95,9 @@ func get_interaction_prompt() -> String:
 func _on_interact(_actor: Node2D) -> void:
 	if terminal_mode == TerminalMode.TRUTH_SANCTUARY:
 		_interact_truth_sanctuary()
+		return
+	if terminal_mode == TerminalMode.CONSOLIDATION_AUDIT:
+		_interact_consolidation_audit()
 		return
 
 	match current_state:
@@ -101,6 +125,11 @@ func _interact_truth_sanctuary() -> void:
 	if current_state == TerminalState.OFF:
 		GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"off")
 		return
+	if current_state != TerminalState.DECRYPTED and not GameState.truth_discovered:
+		var sanct_eval: Dictionary = GameState.evaluate_sanctuary_requirements()
+		if not bool(sanct_eval.get("all_met", false)):
+			GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"sanctuary_locked")
+			return
 	var newly_decrypted: bool = (current_state != TerminalState.DECRYPTED)
 	current_state = TerminalState.DECRYPTED
 	GameState.set_terminal_state(get_persistent_id(), &"decrypted")
@@ -112,6 +141,28 @@ func _interact_truth_sanctuary() -> void:
 		state_changed.emit(current_state)
 		decrypted.emit(get_persistent_id(), dossier_doi)
 	GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"sanctuary_truth")
+
+
+func _interact_consolidation_audit() -> void:
+	if current_state == TerminalState.OFF:
+		GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"off")
+		return
+	if GameState.consolidation_completed or current_state == TerminalState.DECRYPTED:
+		current_state = TerminalState.DECRYPTED
+		_sync_visuals()
+		GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"consolidation_complete")
+		return
+	var eval: Dictionary = GameState.evaluate_consolidation_requirements()
+	if not bool(eval.get("all_met", false)):
+		GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"consolidation_incomplete")
+		return
+	GameState.complete_consolidation_deposit()
+	current_state = TerminalState.DECRYPTED
+	GameState.set_terminal_state(get_persistent_id(), &"consolidated")
+	_sync_visuals()
+	state_changed.emit(current_state)
+	decrypted.emit(get_persistent_id(), dossier_doi)
+	GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"consolidation_complete")
 
 
 func _on_mechanism_state_changed(mechanism_id: StringName, _is_active: bool) -> void:
@@ -148,7 +199,7 @@ func _name_to_state(state_name: StringName) -> TerminalState:
 	match state_name:
 		&"off":
 			return TerminalState.OFF
-		&"decrypted":
+		&"decrypted", &"consolidated":
 			return TerminalState.DECRYPTED
 		_:
 			return TerminalState.ACTIVE

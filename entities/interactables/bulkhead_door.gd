@@ -14,6 +14,7 @@ signal state_changed(new_state: DoorState)
 @export var require_all_mechanisms: bool = true
 @export var requires_quantum_key: bool = false
 @export var requires_access_module: bool = false
+@export var requires_root_card: bool = false
 @export var requires_abyss_access: bool = false
 @export var requires_upper_bunker_access: bool = false
 @export var auto_open_on_unlock: bool = true
@@ -31,6 +32,7 @@ func _ready() -> void:
 	GameState.mechanism_state_changed.connect(_on_mechanism_state_changed)
 	GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
 	GameState.access_module_acquired.connect(_on_access_module_acquired)
+	GameState.root_card_acquired.connect(_on_root_card_acquired)
 	GameState.contingency_access_changed.connect(_on_contingency_access_changed)
 
 
@@ -62,6 +64,8 @@ func get_interaction_prompt() -> String:
 		return "[E] Acesso de Contingência Selado"
 	if requires_upper_bunker_access and not GameState.upper_bunker_access_unlocked:
 		return "[E] Acesso Superior Selado"
+	if requires_root_card and not GameState.has_root_card:
+		return "[E] Comporta (Requer Cartão de Acesso Root)"
 	if requires_access_module and not GameState.has_access_module:
 		return "[E] Comporta (Requer Cartão de Acesso)"
 	if requires_quantum_key and not GameState.has_quantum_key:
@@ -98,6 +102,7 @@ func _on_interact(_actor: Node2D) -> void:
 		open_door()
 		return
 	GuideManager.push_message(locked_hint_text, GuideManager.MessageType.HINT, 2.5)
+	GameState.notify_interaction_prompt(true, locked_hint_text)
 	print("[BulkheadDoor] Locked: ", get_persistent_id(), " -> ", locked_hint_text)
 
 
@@ -120,6 +125,13 @@ func _on_quantum_key_acquired() -> void:
 
 func _on_access_module_acquired() -> void:
 	if current_state != DoorState.LOCKED or not requires_access_module:
+		return
+	if auto_open_on_unlock and _are_requirements_met():
+		open_door()
+
+
+func _on_root_card_acquired() -> void:
+	if current_state != DoorState.LOCKED or not requires_root_card:
 		return
 	if auto_open_on_unlock and _are_requirements_met():
 		open_door()
@@ -154,6 +166,7 @@ func _has_any_lock_condition() -> bool:
 		not required_mechanism_ids.is_empty()
 		or requires_quantum_key
 		or requires_access_module
+		or requires_root_card
 		or requires_abyss_access
 		or requires_upper_bunker_access
 	)
@@ -167,6 +180,8 @@ func _are_requirements_met() -> bool:
 	if requires_quantum_key and not GameState.has_quantum_key:
 		return false
 	if requires_access_module and not GameState.has_access_module:
+		return false
+	if requires_root_card and not GameState.has_root_card:
 		return false
 	return GameState.are_mechanisms_satisfied(required_mechanism_ids, require_all_mechanisms)
 

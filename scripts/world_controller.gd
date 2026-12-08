@@ -17,11 +17,15 @@ const SCENE_PULSE_SENSOR: PackedScene = preload("res://entities/interactables/pu
 const SCENE_WARNING_SIGN: PackedScene = preload("res://entities/interactables/warning_sign.tscn")
 const SCENE_FALSE_MEMORY: PackedScene = preload("res://entities/collectibles/false_memory.tscn")
 const SCENE_QUANTUM_KEY: PackedScene = preload("res://entities/collectibles/quantum_key.tscn")
+const SCENE_COMPLEMENTARY_KEY: PackedScene = preload("res://entities/collectibles/complementary_key.tscn")
 const SCENE_ACCESS_MODULE: PackedScene = preload("res://entities/collectibles/access_module.tscn")
+const SCENE_ROOT_CARD: PackedScene = preload("res://entities/collectibles/root_card.tscn")
+const SCENE_RESTORE_DRIVE: PackedScene = preload("res://entities/collectibles/restore_drive.tscn")
 const SCENE_DATA_DOCUMENT: PackedScene = preload("res://entities/collectibles/data_document.tscn")
 const SCENE_NARRATIVE_RELIC: PackedScene = preload("res://entities/collectibles/narrative_relic.tscn")
 const SCENE_TRANSITION_CURTAIN: PackedScene = preload("res://ui/transition_curtain.tscn")
 const SCENE_ROOM_PORTAL: PackedScene = preload("res://entities/interactables/room_portal.tscn")
+const TEX_NEXUS_BRIDGE_TILE: Texture2D = preload("res://assets/sprites/interactables/nexus_bridge_tile.png")
 const TEX_RELIC_DRAWING_ART: Texture2D = preload("res://assets/sprites/ui/relic_art_drawing.png")
 const TEX_MOB_SMALL_BODY_1: Texture2D = preload("res://assets/sprites/mobs/mob_small_body_01.png")
 const TEX_MOB_SMALL_HEAD_1: Texture2D = preload("res://assets/sprites/mobs/mob_small_head_01.png")
@@ -69,11 +73,15 @@ var _room_order: Array[StringName] = [
 	&"s2_surface_east",
 	&"s2_surface_outpost",
 	&"s2_abyss_precipice",
+	&"s3_nexus_shaft",
+	&"s3_nexus_corridor",
 	&"s2_ruins_detour",
 	&"s2_ruins_depths",
 	&"s2_truth_sanctuary",
 	&"s3_bunker_corridor",
 	&"s3_bunker_vault",
+	&"s3_upper_bunker",
+	&"s3_audit_vault",
 ]
 var _proc_room_seeds: Dictionary = {}
 var _proc_room_results: Dictionary = {}
@@ -238,10 +246,11 @@ func _on_unified_ending_shown(_ending_type: GameState.EndingType) -> void:
 
 
 func _on_nexus_bridge_state_changed(_extended: bool) -> void:
+	var room_abyss: BaseRoom = _rooms.get(&"s2_abyss_precipice", null) as BaseRoom
+	if room_abyss != null:
+		_sync_abyss_nexus_bridge(room_abyss)
 	if _active_room != null:
-		GameState.set_active_no_drop_rects(
-			[] if (_active_room.room_id == &"s2_abyss_precipice" and GameState.nexus_bridge_extended) else _active_room.get_no_drop_world_rects()
-		)
+		GameState.set_active_no_drop_rects(_active_room.get_no_drop_world_rects())
 
 
 func _finalize_continue_post_build(save_data: Dictionary) -> void:
@@ -453,6 +462,10 @@ func _build_campaign_rooms() -> void:
 	var room_abyss: BaseRoom = _rooms_container.get_node_or_null(^"RoomS2AbyssPrecipice") as BaseRoom
 	var room_corridor: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3BunkerCorridor") as BaseRoom
 	var room_bunker: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3BunkerVault") as BaseRoom
+	var room_upper: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3UpperBunker") as BaseRoom
+	var room_audit: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3AuditVault") as BaseRoom
+	var room_nexus_shaft: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3NexusShaft") as BaseRoom
+	var room_nexus_corr: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3NexusCorridor") as BaseRoom
 
 	if room_capsule != null:
 		_build_s1_capsule(room_capsule)
@@ -471,6 +484,18 @@ func _build_campaign_rooms() -> void:
 
 	if room_bunker != null:
 		_build_s3_bunker_vault(room_bunker)
+
+	if room_upper != null:
+		_build_s3_upper_bunker(room_upper)
+
+	if room_audit != null:
+		_build_s3_audit_vault(room_audit)
+
+	if room_nexus_shaft != null:
+		_build_s3_nexus_shaft(room_nexus_shaft)
+
+	if room_nexus_corr != null:
+		_build_s3_nexus_corridor(room_nexus_corr)
 
 	for proc_room: BaseRoom in [room_cave, room_shaft, room_surf_w, room_surf_c, room_surf_e, room_ruins, room_depths]:
 		if proc_room == null:
@@ -512,6 +537,14 @@ func _build_campaign_rooms() -> void:
 
 	if room_abyss != null:
 		room_abyss.configure_edge_transition(&"TransitionLeft", &"s2_surface_outpost", Vector2.LEFT, &"entry_right", 20.0)
+		room_abyss.configure_edge_transition(&"TransitionRight", &"s3_nexus_shaft", Vector2.RIGHT, &"entry_left", 20.0)
+
+	if room_nexus_shaft != null:
+		room_nexus_shaft.configure_edge_transition(&"TransitionLeft", &"s2_abyss_precipice", Vector2.LEFT, &"entry_right", 20.0)
+		room_nexus_shaft.configure_edge_transition(&"TransitionRight", &"s3_nexus_corridor", Vector2.RIGHT, &"entry_left", 20.0)
+
+	if room_nexus_corr != null:
+		room_nexus_corr.configure_edge_transition(&"TransitionLeft", &"s3_nexus_shaft", Vector2.LEFT, &"entry_right", 20.0)
 
 	if room_ruins != null:
 		room_ruins.configure_edge_transition(&"TransitionLeft", &"s2_surface_central", Vector2.LEFT, &"entry_detour", 20.0)
@@ -530,6 +563,13 @@ func _build_campaign_rooms() -> void:
 
 	if room_bunker != null:
 		room_bunker.configure_edge_transition(&"TransitionLeft", &"s3_bunker_corridor", Vector2.LEFT, &"entry_right", 20.0)
+
+	if room_upper != null:
+		room_upper.configure_edge_transition(&"TransitionLeft", &"s2_surface_west", Vector2.LEFT, &"entry_upper_bunker", 20.0)
+		room_upper.configure_edge_transition(&"TransitionRight", &"s3_audit_vault", Vector2.RIGHT, &"entry_left", 20.0)
+
+	if room_audit != null:
+		room_audit.configure_edge_transition(&"TransitionLeft", &"s3_upper_bunker", Vector2.LEFT, &"entry_right", 20.0)
 
 
 func _build_s1_capsule(room: BaseRoom) -> void:
@@ -657,13 +697,14 @@ func _build_s2_truth_sanctuary(room: BaseRoom) -> void:
 	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
 	_append_rect_cells(cells, 52, 2, 2, 11)   # Sealed eastern sanctuary wall
 	_append_rect_cells(cells, 0, 13, 54, 2)   # 2-row solid base floor (required for 3x3 autotile beneath water)
-	_append_rect_cells(cells, 32, 11, 2, 2)   # Left stone basin rim containing spring water (2x2 autotile-safe)
-	_append_rect_cells(cells, 48, 11, 4, 2)   # Right stone terrace containing spring water
+	_append_rect_cells(cells, 34, 11, 2, 2)   # Left stone basin rim containing spring water (2x2 autotile-safe)
+	_append_rect_cells(cells, 44, 2, 2, 9)    # Hanging solid barrier at right end of platform: must swim underneath (y=11..12)
+	_append_rect_cells(cells, 48, 11, 4, 2)   # Right stone terrace containing spring water & ComplementaryKey
 	room.paint_terrain_cells(cells)
 
-	# Quiet natural spring basin (x=34..47, row y=12, physically contained left/right by solid stone)
-	room.paint_water_basin(Vector2i(34, 12), Vector2i(14, 1))
-	room.paint_one_way_platform(Vector2i(36, 9), 10)
+	# Quiet natural spring basin (x=36..47, row y=12, physically contained left/right by solid stone)
+	room.paint_water_basin(Vector2i(36, 12), Vector2i(12, 1))
+	room.paint_one_way_platform(Vector2i(36, 9), 8)
 
 	# Cultural remnants / mural alcoves along background
 	for dx: int in [8, 14, 20, 28]:
@@ -688,7 +729,13 @@ func _build_s2_truth_sanctuary(room: BaseRoom) -> void:
 	# Fallen inhabitants (environmental storytelling remains, zero collectible confusion)
 	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenMedium", Vector2(288.0, 202.0), false, 90.0)
 	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenSmall", Vector2(468.0, 204.0), true, -90.0)
-	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenTerrace", Vector2(796.0, 172.0), true, 90.0)
+	_spawn_sanctuary_fallen_inhabitant(room, "SanctuaryFallenTerrace", Vector2(780.0, 172.0), true, 90.0)
+
+	var comp_key: ComplementaryKey = SCENE_COMPLEMENTARY_KEY.instantiate() as ComplementaryKey
+	comp_key.name = "SanctuaryComplementaryKey"
+	comp_key.persistent_id = &"s2_truth_complementary_key"
+	comp_key.position = Vector2(808.0, 164.0)
+	room.entities_container.add_child(comp_key)
 
 	var spring_mist: CPUParticles2D = CPUParticles2D.new()
 	spring_mist.name = "SanctuarySpringMist"
@@ -762,19 +809,55 @@ func _build_s2_abyss_precipice(room: BaseRoom) -> void:
 	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
 	_append_rect_cells(cells, 0, 13, 16, 17)  # Western approach ledge (x=0..15, top at y=13 -> feet 208px)
 	_append_rect_cells(cells, 16, 28, 22, 2)  # 2-row solid basin floor beneath abyss pool (x=16..37, y=28..29)
-	_append_rect_cells(cells, 38, 13, 16, 17) # Eastern Nexus threshold ledge (reserved for 4.3 bridge)
-	_append_rect_cells(cells, 52, 2, 2, 11)   # Sealed eastern boundary (unlocked in 4.3-4.4)
+	_append_rect_cells(cells, 38, 13, 16, 17) # Eastern Nexus threshold ledge (x=38..53, top at y=13 -> feet 208px)
+	_append_rect_cells(cells, 52, 2, 2, 7)    # Eastern wall above doorway to s3_nexus_shaft (y=9..12 open)
+	_append_sealed_bulkhead_wall(cells, 768.0) # Sealed wall above PrecipiceNexusDoor (cols 47..48, y=2..9)
 	room.paint_terrain_cells(cells)
 
 	# Deep abyss water pool at bottom of free-fall shaft (x=16..37, y=25..27 -> 48px deep)
 	room.paint_water_basin(Vector2i(16, 25), Vector2i(22, 3))
 
-	for dx: int in [5, 10, 42, 47]:
+	for dx: int in [5, 10, 42, 49]:
 		room.paint_decorative_tile(Vector2i(dx, 12), 0)
 		room.paint_decorative_tile(Vector2i(dx + 1, 12), 1)
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
+
+	# Retractable solid bridge spanning chasm (x=256..608, top flush at y=208px)
+	var bridge: StaticBody2D = StaticBody2D.new()
+	bridge.name = "NexusBridge"
+	bridge.collision_layer = 1
+	bridge.collision_mask = 0
+	bridge.position = Vector2(432.0, 216.0)
+	var bridge_col: CollisionShape2D = CollisionShape2D.new()
+	bridge_col.name = "CollisionShape2D"
+	var bridge_rect: RectangleShape2D = RectangleShape2D.new()
+	bridge_rect.size = Vector2(352.0, 16.0)
+	bridge_col.shape = bridge_rect
+	bridge.add_child(bridge_col)
+	var bridge_sprite: Sprite2D = Sprite2D.new()
+	bridge_sprite.name = "BridgeSprite"
+	bridge_sprite.texture = TEX_NEXUS_BRIDGE_TILE
+	bridge_sprite.region_enabled = true
+	bridge_sprite.region_rect = Rect2(0.0, 0.0, 352.0, 16.0)
+	bridge_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	bridge_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bridge_sprite.z_index = 0
+	bridge.add_child(bridge_sprite)
+	room.entities_container.add_child(bridge)
+	_sync_abyss_nexus_bridge(room)
+
+	# Post-bridge door: sealed ceiling->door, requires current possession of AccessModule via [E]
+	var nexus_door: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+	nexus_door.name = "PrecipiceNexusDoor"
+	nexus_door.persistent_id = &"s2_precipice_nexus_door"
+	nexus_door.requires_access_module = true
+	nexus_door.auto_open_on_unlock = false
+	nexus_door.locked_hint_text = "Comporta trancada — posse atual do Cartão de Acesso comum necessária."
+	nexus_door.position = Vector2(768.0, 208.0)
+	room.entities_container.add_child(nexus_door)
 
 	# Dedicated deep-pool trigger: post-truth + bridge inactive -> Ending 1 shutdown sequence
 	var pool_trigger: Area2D = Area2D.new()
@@ -792,6 +875,19 @@ func _build_s2_abyss_precipice(room: BaseRoom) -> void:
 	room.entities_container.add_child(pool_trigger)
 
 
+func _sync_abyss_nexus_bridge(room: BaseRoom) -> void:
+	if room == null or room.entities_container == null:
+		return
+	var bridge: StaticBody2D = room.entities_container.get_node_or_null(^"NexusBridge") as StaticBody2D
+	if bridge == null:
+		return
+	var col: CollisionShape2D = bridge.get_node_or_null(^"CollisionShape2D") as CollisionShape2D
+	var extended: bool = GameState.nexus_bridge_extended
+	bridge.visible = extended
+	if col != null:
+		col.set_deferred(&"disabled", not extended)
+
+
 func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 	room.set_terrain_tileset(TS_SECTOR_3)
 	var cells: Array[Vector2i] = []
@@ -799,13 +895,17 @@ func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
 	_append_rect_cells(cells, 52, 2, 2, 7)    # Right wall above doorway (y=9..12 open)
 	_append_rect_cells(cells, 0, 13, 54, 2)   # Bunker floor
+	_append_rect_cells(cells, 17, 11, 2, 2)   # Solid cover pillar mounting floor laser (x=272..304)
+	_append_rect_cells(cells, 25, 6, 4, 2)    # Overhead solid cover baffle above middle platform
+	_append_rect_cells(cells, 39, 11, 2, 2)   # Solid stop block terminating CorridorFloorSentry before bulkhead/doorway (x=624..656)
+	_append_sealed_bulkhead_wall(cells, 768.0) # Real ceiling->door seal above CorridorBulkhead (cols 47..48, y=2..9)
 	room.paint_terrain_cells(cells)
 
 	room.paint_one_way_platform(Vector2i(9, 10), 8)
 	room.paint_one_way_platform(Vector2i(22, 9), 10)
 	room.paint_one_way_platform(Vector2i(36, 10), 8)
 
-	for bx: int in range(5, 49, 7):
+	for bx: int in range(5, 46, 7):
 		room.paint_decorative_tile(Vector2i(bx, 11), 0)
 		room.paint_decorative_tile(Vector2i(bx, 12), 1)
 		room.paint_decorative_tile(Vector2i(bx + 2, 5), 2)
@@ -816,21 +916,40 @@ func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 
 	var sentry_c1: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	sentry_c1.name = "CorridorSentryA"
-	sentry_c1.position = Vector2(288.0, 40.0)
+	sentry_c1.position = Vector2(192.0, 40.0)
 	sentry_c1.phase_offset_sec = 0.0
 	room.entities_container.add_child(sentry_c1)
 
 	var sentry_c2: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	sentry_c2.name = "CorridorSentryB"
-	sentry_c2.position = Vector2(512.0, 40.0)
-	sentry_c2.phase_offset_sec = 1.4
+	sentry_c2.position = Vector2(336.0, 40.0)
+	sentry_c2.phase_offset_sec = 1.1
 	room.entities_container.add_child(sentry_c2)
+
+	var sentry_c3: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_c3.name = "CorridorSentryC"
+	sentry_c3.position = Vector2(496.0, 40.0)
+	sentry_c3.phase_offset_sec = 2.2
+	room.entities_container.add_child(sentry_c3)
+
+	var sentry_c_floor: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_c_floor.name = "CorridorFloorSentry"
+	sentry_c_floor.position = Vector2(310.0, 192.0)
+	sentry_c_floor.rotation = -PI * 0.5
+	sentry_c_floor.phase_offset_sec = 0.6
+	room.entities_container.add_child(sentry_c_floor)
+
+	var tracking_c: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+	tracking_c.name = "CorridorTrackingSentry"
+	tracking_c.mount_side = TrackingLaserSentry.MountSide.CEILING
+	tracking_c.position = Vector2(624.0, 38.0)
+	room.entities_container.add_child(tracking_c)
 
 	var sensor_corr: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
 	sensor_corr.name = "CorridorPulseSensor"
 	sensor_corr.mechanism_id = &"s3_corridor_sensor"
 	sensor_corr.latched = true
-	sensor_corr.position = Vector2(744.0, 184.0)
+	sensor_corr.position = Vector2(728.0, 184.0)
 	room.entities_container.add_child(sensor_corr)
 
 	var door_corr: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
@@ -840,7 +959,7 @@ func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 	door_corr.requires_access_module = true
 	door_corr.auto_open_on_unlock = true
 	door_corr.locked_hint_text = "Comporta do bunker selada — requer Cartão de Acesso (Posto Avançado Leste) e pulso no sensor ao lado."
-	door_corr.position = Vector2(784.0, 208.0)
+	door_corr.position = Vector2(768.0, 208.0)
 	room.entities_container.add_child(door_corr)
 
 
@@ -851,13 +970,16 @@ func _build_s3_bunker_vault(room: BaseRoom) -> void:
 	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway
 	_append_rect_cells(cells, 52, 2, 2, 11)   # Solid right end wall
 	_append_rect_cells(cells, 0, 13, 54, 2)   # Bunker floor
+	_append_rect_cells(cells, 11, 11, 2, 2)   # Solid pillar mounting floor beam (x=176..208)
+	_append_rect_cells(cells, 28, 11, 2, 2)   # Mid solid cover block (x=448..480)
+	_append_sealed_bulkhead_wall(cells, 720.0) # Real ceiling->door seal above VaultBulkhead (cols 44..45, y=2..9)
 	room.paint_terrain_cells(cells)
 
 	room.paint_one_way_platform(Vector2i(10, 10), 10)
 	room.paint_one_way_platform(Vector2i(24, 7), 12)
-	room.paint_one_way_platform(Vector2i(40, 10), 8)
+	room.paint_one_way_platform(Vector2i(37, 10), 6)
 
-	for bx: int in range(6, 48, 8):
+	for bx: int in range(6, 44, 8):
 		room.paint_decorative_tile(Vector2i(bx, 11), 0)
 		room.paint_decorative_tile(Vector2i(bx, 12), 1)
 		room.paint_decorative_tile(Vector2i(bx + 3, 5), 2)
@@ -867,15 +989,28 @@ func _build_s3_bunker_vault(room: BaseRoom) -> void:
 
 	var sentry_a: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	sentry_a.name = "LaserSentryA"
-	sentry_a.position = Vector2(360.0, 40.0)
+	sentry_a.position = Vector2(280.0, 40.0)
 	sentry_a.phase_offset_sec = 0.0
 	room.entities_container.add_child(sentry_a)
 
 	var sentry_b: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	sentry_b.name = "LaserSentryB"
-	sentry_b.position = Vector2(448.0, 40.0)
+	sentry_b.position = Vector2(440.0, 40.0)
 	sentry_b.phase_offset_sec = 1.65
 	room.entities_container.add_child(sentry_b)
+
+	var sentry_c: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_c.name = "VaultSentryC"
+	sentry_c.position = Vector2(544.0, 40.0)
+	sentry_c.phase_offset_sec = 0.8
+	room.entities_container.add_child(sentry_c)
+
+	var sentry_v_floor: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_v_floor.name = "VaultFloorSentry"
+	sentry_v_floor.position = Vector2(214.0, 192.0)
+	sentry_v_floor.rotation = -PI * 0.5
+	sentry_v_floor.phase_offset_sec = 1.1
+	room.entities_container.add_child(sentry_v_floor)
 
 	var tracking_ceiling: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
 	tracking_ceiling.name = "TrackingSentryCeiling"
@@ -920,6 +1055,300 @@ func _build_s3_bunker_vault(room: BaseRoom) -> void:
 	terminal_s3.initial_state = RSATerminal.TerminalState.ACTIVE
 	terminal_s3.position = Vector2(792.0, 208.0)
 	room.entities_container.add_child(terminal_s3)
+
+
+func _build_s3_upper_bunker(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_3)
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 54, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
+	_append_rect_cells(cells, 52, 2, 2, 7)    # Right wall above doorway (y=9..12 open)
+	_append_rect_cells(cells, 0, 13, 54, 2)   # Floor
+	_append_rect_cells(cells, 16, 11, 2, 2)   # Solid pillar mounting floor laser (x=256..288)
+	_append_rect_cells(cells, 31, 11, 2, 2)   # Solid cover block stopping floor laser (x=496..528)
+	_append_sealed_bulkhead_wall(cells, 768.0) # Real ceiling->door seal above UpperBunkerBulkhead (cols 47..48, y=2..9)
+	room.paint_terrain_cells(cells)
+
+	room.paint_one_way_platform(Vector2i(9, 10), 7)
+	room.paint_one_way_platform(Vector2i(21, 8), 8)
+	room.paint_one_way_platform(Vector2i(35, 10), 7)
+
+	for bx: int in range(5, 45, 7):
+		room.paint_decorative_tile(Vector2i(bx, 11), 0)
+		room.paint_decorative_tile(Vector2i(bx, 12), 1)
+		room.paint_decorative_tile(Vector2i(bx + 2, 5), 2)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
+
+	var sentry_u1: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_u1.name = "UpperSentryA"
+	sentry_u1.position = Vector2(200.0, 40.0)
+	sentry_u1.phase_offset_sec = 0.0
+	room.entities_container.add_child(sentry_u1)
+
+	var sentry_u2: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_u2.name = "UpperSentryB"
+	sentry_u2.position = Vector2(368.0, 40.0)
+	sentry_u2.phase_offset_sec = 1.1
+	room.entities_container.add_child(sentry_u2)
+
+	var sentry_u3: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_u3.name = "UpperSentryC"
+	sentry_u3.position = Vector2(544.0, 40.0)
+	sentry_u3.phase_offset_sec = 2.2
+	room.entities_container.add_child(sentry_u3)
+
+	var sentry_u_floor: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_u_floor.name = "UpperFloorSentry"
+	sentry_u_floor.position = Vector2(294.0, 192.0)
+	sentry_u_floor.rotation = -PI * 0.5
+	sentry_u_floor.phase_offset_sec = 0.6
+	room.entities_container.add_child(sentry_u_floor)
+
+	var tracking_u: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+	tracking_u.name = "UpperTrackingSentry"
+	tracking_u.mount_side = TrackingLaserSentry.MountSide.CEILING
+	tracking_u.position = Vector2(648.0, 38.0)
+	room.entities_container.add_child(tracking_u)
+
+	var sensor_u: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+	sensor_u.name = "UpperBunkerPulseSensor"
+	sensor_u.mechanism_id = &"s3_upper_bunker_sensor"
+	sensor_u.latched = true
+	sensor_u.position = Vector2(728.0, 184.0)
+	room.entities_container.add_child(sensor_u)
+
+	var door_u: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+	door_u.name = "UpperBunkerBulkhead"
+	door_u.persistent_id = &"s3_upper_bunker_door"
+	door_u.required_mechanism_ids = [&"s3_upper_bunker_sensor"]
+	door_u.auto_open_on_unlock = true
+	door_u.locked_hint_text = "Comporta superior selada — energize o Sensor de Pulso ao lado."
+	door_u.position = Vector2(768.0, 208.0)
+	room.entities_container.add_child(door_u)
+
+
+func _build_s3_audit_vault(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_3)
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 54, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway
+	_append_rect_cells(cells, 52, 2, 2, 11)   # Solid right wall
+	_append_rect_cells(cells, 0, 13, 54, 2)   # Floor
+	_append_rect_cells(cells, 19, 11, 2, 2)   # Solid pillar mounting floor laser (x=304..336)
+	_append_rect_cells(cells, 25, 5, 4, 2)    # Overhead solid baffle (x=400..464)
+	_append_rect_cells(cells, 34, 11, 2, 2)   # Solid stop block terminating AuditFloorSentry before terminal chamber (x=544..576)
+	_append_sealed_bulkhead_wall(cells, 672.0) # Real ceiling->door seal above AuditVaultBulkhead (cols 41..42, y=2..9)
+	room.paint_terrain_cells(cells)
+
+	room.paint_one_way_platform(Vector2i(10, 10), 8)
+	room.paint_one_way_platform(Vector2i(23, 8), 8)
+	room.paint_one_way_platform(Vector2i(32, 10), 7)
+
+	for bx: int in range(6, 40, 8):
+		room.paint_decorative_tile(Vector2i(bx, 11), 0)
+		room.paint_decorative_tile(Vector2i(bx, 12), 1)
+		room.paint_decorative_tile(Vector2i(bx + 3, 5), 2)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+
+	var sentry_av: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_av.name = "AuditSentryA"
+	sentry_av.position = Vector2(224.0, 40.0)
+	sentry_av.phase_offset_sec = 0.0
+	room.entities_container.add_child(sentry_av)
+
+	var sentry_av2: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_av2.name = "AuditSentryB"
+	sentry_av2.position = Vector2(384.0, 40.0)
+	sentry_av2.phase_offset_sec = 1.4
+	room.entities_container.add_child(sentry_av2)
+
+	var sentry_av_floor: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	sentry_av_floor.name = "AuditFloorSentry"
+	sentry_av_floor.position = Vector2(342.0, 192.0)
+	sentry_av_floor.rotation = -PI * 0.5
+	sentry_av_floor.phase_offset_sec = 0.7
+	room.entities_container.add_child(sentry_av_floor)
+
+	var tracking_av: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+	tracking_av.name = "AuditTrackingSentry"
+	tracking_av.mount_side = TrackingLaserSentry.MountSide.CEILING
+	tracking_av.position = Vector2(544.0, 38.0)
+	room.entities_container.add_child(tracking_av)
+
+	var sensor_av: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
+	sensor_av.name = "AuditVaultPulseSensor"
+	sensor_av.mechanism_id = &"s3_audit_vault_sensor"
+	sensor_av.latched = true
+	sensor_av.position = Vector2(632.0, 184.0)
+	room.entities_container.add_child(sensor_av)
+
+	var door_av: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+	door_av.name = "AuditVaultBulkhead"
+	door_av.persistent_id = &"s3_audit_vault_door"
+	door_av.required_mechanism_ids = [&"s3_audit_vault_sensor"]
+	door_av.auto_open_on_unlock = true
+	door_av.locked_hint_text = "Comporta da auditoria selada — energize o Sensor de Pulso ao lado."
+	door_av.position = Vector2(672.0, 208.0)
+	room.entities_container.add_child(door_av)
+
+	var audit_term: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
+	audit_term.name = "AuditConsolidationTerminal"
+	audit_term.persistent_id = &"s3_audit_terminal"
+	audit_term.terminal_mode = RSATerminal.TerminalMode.CONSOLIDATION_AUDIT
+	audit_term.initial_state = RSATerminal.TerminalState.ACTIVE
+	audit_term.position = Vector2(776.0, 208.0)
+	room.entities_container.add_child(audit_term)
+
+
+func _build_s3_nexus_shaft(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_3)
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 27, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above top-west doorway (y=9..12 open)
+	_append_rect_cells(cells, 0, 13, 2, 30)   # Solid left wall below top-west doorway
+	_append_rect_cells(cells, 25, 2, 2, 37)   # Solid right wall above bottom-east doorway (y=39..42 open)
+	_append_rect_cells(cells, 0, 43, 27, 2)   # Bottom floor
+	# Entry & cover solid shelves (all >= 2x2 for 3x3 autotile)
+	_append_rect_cells(cells, 2, 13, 7, 2)    # Top-west entry shelf (top y=208px)
+	_append_rect_cells(cells, 17, 21, 8, 2)   # Upper-mid right solid cover balcony
+	_append_rect_cells(cells, 2, 31, 8, 2)    # Lower-mid left solid cover balcony
+	room.paint_terrain_cells(cells)
+
+	# Continuous 2-tile (32px) zigzag one-way staircase from y=13 down to y=43 (walkable up & down without sprint)
+	room.paint_one_way_platform(Vector2i(8, 15), 6)
+	room.paint_one_way_platform(Vector2i(13, 17), 6)
+	room.paint_one_way_platform(Vector2i(18, 19), 6)
+	room.paint_one_way_platform(Vector2i(12, 23), 6)
+	room.paint_one_way_platform(Vector2i(7, 25), 6)
+	room.paint_one_way_platform(Vector2i(3, 27), 6)
+	room.paint_one_way_platform(Vector2i(6, 29), 6)
+	room.paint_one_way_platform(Vector2i(8, 33), 6)
+	room.paint_one_way_platform(Vector2i(13, 35), 6)
+	room.paint_one_way_platform(Vector2i(17, 37), 6)
+	room.paint_one_way_platform(Vector2i(12, 39), 6)
+	room.paint_one_way_platform(Vector2i(7, 41), 6)
+
+	for sy: int in [11, 19, 29, 41]:
+		room.paint_decorative_tile(Vector2i(5, sy), 0)
+		room.paint_decorative_tile(Vector2i(21, sy), 2)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(376.0, 688.0))
+
+	var shaft_sentry_top: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	shaft_sentry_top.name = "NexusShaftSentryTop"
+	shaft_sentry_top.position = Vector2(288.0, 40.0)
+	shaft_sentry_top.phase_offset_sec = 0.0
+	room.entities_container.add_child(shaft_sentry_top)
+
+	var shaft_sentry_left: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	shaft_sentry_left.name = "NexusShaftSentryLeft"
+	shaft_sentry_left.position = Vector2(144.0, 40.0)
+	shaft_sentry_left.phase_offset_sec = 1.3
+	room.entities_container.add_child(shaft_sentry_left)
+
+	var shaft_horiz_mid: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	shaft_horiz_mid.name = "NexusShaftHorizontalMid"
+	shaft_horiz_mid.position = Vector2(40.0, 432.0)
+	shaft_horiz_mid.rotation = -PI * 0.5
+	shaft_horiz_mid.phase_offset_sec = 0.8
+	room.entities_container.add_child(shaft_horiz_mid)
+
+	var shaft_tracking_mid: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+	shaft_tracking_mid.name = "NexusShaftTrackingMid"
+	shaft_tracking_mid.mount_side = TrackingLaserSentry.MountSide.LEFT_WALL
+	shaft_tracking_mid.position = Vector2(38.0, 312.0)
+	room.entities_container.add_child(shaft_tracking_mid)
+
+	var shaft_tracking_low: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+	shaft_tracking_low.name = "NexusShaftTrackingLow"
+	shaft_tracking_low.mount_side = TrackingLaserSentry.MountSide.RIGHT_WALL
+	shaft_tracking_low.position = Vector2(394.0, 504.0)
+	room.entities_container.add_child(shaft_tracking_low)
+
+
+func _build_s3_nexus_corridor(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_3)
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 54, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
+	_append_rect_cells(cells, 52, 2, 2, 11)   # Solid right wall
+	_append_rect_cells(cells, 0, 13, 54, 2)   # Floor
+	# Tactical solid cover blocks (2x2+ autotile-safe) for combat & future boss encounter
+	_append_rect_cells(cells, 12, 11, 4, 2)   # Low cover A
+	_append_rect_cells(cells, 21, 6, 4, 2)    # Overhead cover baffle (80px clear below)
+	_append_rect_cells(cells, 28, 11, 4, 2)   # Low cover B
+	_append_sealed_bulkhead_wall(cells, 736.0) # Real ceiling->door seal above NexusCorridorRootDoor (cols 45..46, y=2..9)
+	room.paint_terrain_cells(cells)
+
+	room.paint_one_way_platform(Vector2i(10, 9), 6)
+	room.paint_one_way_platform(Vector2i(20, 10), 6)
+	room.paint_one_way_platform(Vector2i(33, 9), 6)
+
+	for bx: int in range(5, 44, 7):
+		room.paint_decorative_tile(Vector2i(bx, 11), 0)
+		room.paint_decorative_tile(Vector2i(bx, 12), 1)
+		room.paint_decorative_tile(Vector2i(bx + 2, 5), 2)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+
+	var nc_sentry_a: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	nc_sentry_a.name = "NexusCorridorSentryA"
+	nc_sentry_a.position = Vector2(208.0, 40.0)
+	nc_sentry_a.phase_offset_sec = 0.0
+	room.entities_container.add_child(nc_sentry_a)
+
+	var nc_sentry_b: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	nc_sentry_b.name = "NexusCorridorSentryB"
+	nc_sentry_b.position = Vector2(536.0, 40.0)
+	nc_sentry_b.phase_offset_sec = 1.4
+	room.entities_container.add_child(nc_sentry_b)
+
+	var nc_sentry_c: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	nc_sentry_c.name = "NexusCorridorSentryC"
+	nc_sentry_c.position = Vector2(632.0, 40.0)
+	nc_sentry_c.phase_offset_sec = 0.7
+	room.entities_container.add_child(nc_sentry_c)
+
+	var nc_floor_sentry: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
+	nc_floor_sentry.name = "NexusCorridorFloorSentry"
+	nc_floor_sentry.position = Vector2(262.0, 192.0)
+	nc_floor_sentry.rotation = -PI * 0.5
+	nc_floor_sentry.phase_offset_sec = 1.9
+	room.entities_container.add_child(nc_floor_sentry)
+
+	var nc_tracking: TrackingLaserSentry = SCENE_TRACKING_SENTRY.instantiate() as TrackingLaserSentry
+	nc_tracking.name = "NexusCorridorTracking"
+	nc_tracking.mount_side = TrackingLaserSentry.MountSide.CEILING
+	nc_tracking.position = Vector2(376.0, 38.0)
+	room.entities_container.add_child(nc_tracking)
+
+	var root_door: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
+	root_door.name = "NexusCorridorRootDoor"
+	root_door.persistent_id = &"s3_nexus_corridor_root_door"
+	root_door.requires_root_card = true
+	root_door.auto_open_on_unlock = false
+	root_door.locked_hint_text = "Comporta selada — posse atual do Cartão de Acesso Root necessária."
+	root_door.position = Vector2(736.0, 208.0)
+	room.entities_container.add_child(root_door)
+
+	var nexus_stub: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
+	nexus_stub.name = "PortalNexusChamberStub"
+	nexus_stub.persistent_id = &"s3_nexus_chamber_stub"
+	nexus_stub.is_ground_hatch = false
+	nexus_stub.allow_stub_interaction = true
+	nexus_stub.target_room_id = &""
+	nexus_stub.portal_prompt_text = "[E] Câmara do Nexus (Acesso Liberado)"
+	nexus_stub.stub_message_text = "Comporta raiz destravada — entrada para s3_nexus_chamber pronta para a próxima etapa."
+	nexus_stub.position = Vector2(800.0, 208.0)
+	room.entities_container.add_child(nexus_stub)
 
 
 func _populate_procgen_room(room: BaseRoom, seed_val: int) -> ProcGenCore.ProcGenResult:
@@ -1077,13 +1506,13 @@ func _spawn_campaign_procgen_entities(
 			pass
 
 		&"s2_surface_west":
-			var stub_feet: Vector2 = _configure_surface_west_upper_bunker_stub(room, result)
-			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceWest", styles, stub_feet, 64.0)
+			var portal_upper_feet: Vector2 = _configure_surface_west_upper_bunker_portal(room, result)
+			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceWest", styles, portal_upper_feet, 64.0)
 
 			var mem_pos: Vector2 = (
 				result.interactable_spawns[0] + Vector2(0.0, -12.0)
-				if not result.interactable_spawns.is_empty() and absf(result.interactable_spawns[0].x - stub_feet.x) >= 64.0
-				else _find_safe_dry_feet_px(result, 24, stub_feet.x, 72.0) + Vector2(0.0, -12.0)
+				if not result.interactable_spawns.is_empty() and absf(result.interactable_spawns[0].x - portal_upper_feet.x) >= 64.0
+				else _find_safe_dry_feet_px(result, 24, portal_upper_feet.x, 72.0) + Vector2(0.0, -12.0)
 			)
 			var mem_s2: FalseMemory = SCENE_FALSE_MEMORY.instantiate() as FalseMemory
 			mem_s2.name = "FalseMemoryS2"
@@ -1322,7 +1751,7 @@ func _configure_surface_central_detour_portal(room: BaseRoom, result: ProcGenCor
 	return portal_feet
 
 
-func _configure_surface_west_upper_bunker_stub(room: BaseRoom, result: ProcGenCore.ProcGenResult) -> Vector2:
+func _configure_surface_west_upper_bunker_portal(room: BaseRoom, result: ProcGenCore.ProcGenResult) -> Vector2:
 	var w: int = result.grid_size.x
 	var water_cols: Dictionary = {}
 	for wc: Vector2i in result.water_cells:
@@ -1353,20 +1782,21 @@ func _configure_surface_west_upper_bunker_stub(room: BaseRoom, result: ProcGenCo
 		chosen_x = int(floorf(fallback_feet.x / float(ProcGenCore.TILE_SIZE)))
 		chosen_gy = int(floorf(fallback_feet.y / float(ProcGenCore.TILE_SIZE)))
 
-	var stub_feet: Vector2 = Vector2(float(chosen_x * ProcGenCore.TILE_SIZE) + 8.0, float(chosen_gy * ProcGenCore.TILE_SIZE))
-	var stub_portal: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
-	stub_portal.name = "PortalUpperBunkerStub"
-	stub_portal.persistent_id = &"s2_upper_bunker_access_stub"
-	stub_portal.is_ground_hatch = true
-	stub_portal.requires_upper_bunker_access = true
-	stub_portal.target_room_id = &""
-	stub_portal.portal_prompt_text = "[E] Escotilha do Bunker Superior (Contingência Liberada)"
-	stub_portal.locked_prompt_text = "[E] Escotilha do Bunker Superior (Selada)"
-	stub_portal.locked_message_text = "Escotilha do setor oeste selada por contenção de contingência."
-	stub_portal.stub_message_text = "Acesso #2 destravado — galeria do Bunker Superior pronta para consolidação."
-	stub_portal.position = stub_feet
-	room.entities_container.add_child(stub_portal)
-	return stub_feet
+	var portal_feet: Vector2 = Vector2(float(chosen_x * ProcGenCore.TILE_SIZE) + 8.0, float(chosen_gy * ProcGenCore.TILE_SIZE))
+	var upper_portal: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
+	upper_portal.name = "PortalUpperBunker"
+	upper_portal.persistent_id = &"s2_upper_bunker_access"
+	upper_portal.is_ground_hatch = true
+	upper_portal.requires_upper_bunker_access = true
+	upper_portal.target_room_id = &"s3_upper_bunker"
+	upper_portal.target_spawn_id = &"entry_left"
+	upper_portal.portal_prompt_text = "[E] Descer ao Bunker Superior"
+	upper_portal.locked_prompt_text = "[E] Escotilha do Bunker Superior (Selada)"
+	upper_portal.locked_message_text = "Escotilha do setor oeste selada por contenção de contingência."
+	upper_portal.position = portal_feet
+	room.entities_container.add_child(upper_portal)
+	room.set_spawn_point(&"entry_upper_bunker", portal_feet)
+	return portal_feet
 
 
 func _find_cave_floor_feet_px(result: ProcGenCore.ProcGenResult, preferred_x: int) -> Vector2:
@@ -1564,10 +1994,22 @@ func _spawn_dropped_item_node(entry: Dictionary) -> void:
 			var qkey: QuantumKey = SCENE_QUANTUM_KEY.instantiate() as QuantumKey
 			qkey.persistent_id = item_id
 			item_node = qkey
+		&"complementary_key":
+			var ckey: ComplementaryKey = SCENE_COMPLEMENTARY_KEY.instantiate() as ComplementaryKey
+			ckey.persistent_id = item_id
+			item_node = ckey
 		&"access_module":
 			var amod: AccessModule = SCENE_ACCESS_MODULE.instantiate() as AccessModule
 			amod.persistent_id = item_id
 			item_node = amod
+		&"root_card":
+			var rcard: RootCard = SCENE_ROOT_CARD.instantiate() as RootCard
+			rcard.persistent_id = item_id
+			item_node = rcard
+		&"restore_drive":
+			var rdrive: RestoreDrive = SCENE_RESTORE_DRIVE.instantiate() as RestoreDrive
+			rdrive.persistent_id = item_id
+			item_node = rdrive
 		&"data_document":
 			var doc: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
 			doc.document_id = item_id
@@ -1652,11 +2094,7 @@ func _reseed_active_procgen_room() -> void:
 		_active_room.room_tint_color
 	)
 	_sync_rain_exposure()
-	var no_drop_rects: Array[Rect2] = (
-		[] if (_active_room.room_id == &"s2_abyss_precipice" and GameState.nexus_bridge_extended)
-		else _active_room.get_no_drop_world_rects()
-	)
-	GameState.set_active_no_drop_rects(no_drop_rects)
+	GameState.set_active_no_drop_rects(_active_room.get_no_drop_world_rects())
 	GameState.set_current_room(
 		_active_room.room_id,
 		_active_room.sector,
@@ -1689,6 +2127,18 @@ func _spawn_mob_medium(
 	mob.appearance_seed = mob_seed
 	mob.attack_style = style
 	room.entities_container.add_child(mob)
+
+
+func _append_sealed_bulkhead_wall(
+	cells: Array[Vector2i],
+	door_center_x_px: float,
+	ceiling_bottom_row: int = 2,
+	door_top_row: int = 10
+) -> void:
+	# BulkheadDoor is 48px tall on floor y=208 (rows 10..12), 20px solid width centered at door_center_x_px.
+	# Sealing 2 columns [col-1, col] across rows [2..9] guarantees zero jump-over gap and clean 2x2 autotile.
+	var right_col: int = int(roundf(door_center_x_px / 16.0))
+	_append_rect_cells(cells, right_col - 1, ceiling_bottom_row, 2, door_top_row - ceiling_bottom_row)
 
 
 func _append_rect_cells(
@@ -1780,11 +2230,7 @@ func _commit_room_switch(
 	)
 
 	_sync_rain_exposure()
-	var no_drop_rects: Array[Rect2] = (
-		[] if (_active_room.room_id == &"s2_abyss_precipice" and GameState.nexus_bridge_extended)
-		else _active_room.get_no_drop_world_rects()
-	)
-	GameState.set_active_no_drop_rects(no_drop_rects)
+	GameState.set_active_no_drop_rects(_active_room.get_no_drop_world_rects())
 	GameState.set_current_room(
 		_active_room.room_id,
 		_active_room.sector,
@@ -1885,6 +2331,12 @@ func _on_document_collected(_doc_id: StringName, title: String, doi: String, _to
 func _on_rsa_terminal_interacted(_terminal_id: StringName, state: StringName, has_key: bool) -> void:
 	if state == &"sanctuary_truth":
 		_last_event_log = "Sanctuary Archive READ (truth_discovered=true)"
+	elif state == &"sanctuary_locked":
+		_last_event_log = "Sanctuary Archive LOCKED (credentials pending)"
+	elif state == &"consolidation_complete":
+		_last_event_log = "Consolidation COMPLETE (bridge=ON, RootCard=%s, RestoreDrive=%s)" % [str(GameState.has_root_card), str(GameState.has_restore_drive)]
+	elif state == &"consolidation_incomplete":
+		_last_event_log = "Consolidation INCOMPLETE"
 	elif state == &"decrypted":
 		_last_event_log = "RSA Station DECRYPTED (DOIs=%d/%d)" % [GameState.get_decrypted_document_count(), GameState.get_collected_document_count()]
 	elif not has_key:

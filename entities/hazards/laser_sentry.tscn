@@ -34,7 +34,7 @@ shape = SubResource("RectangleShape2D_pulse_body")
 
 [node name="BeamRay" type="RayCast2D" parent="."]
 position = Vector2(0, 6)
-target_position = Vector2(0, 260)
+target_position = Vector2(0, 1000)
 collision_mask = 1
 
 [node name="AimLine" type="Line2D" parent="."]
