@@ -14,7 +14,6 @@ prompt_label = "Ler Placa de Alerta"
 prompt_offset = Vector2(0, -36)
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
-z_index = -1
 sprite_frames = ExtResource("2_sign_frames")
 animation = &"idle"
 autoplay = "idle"

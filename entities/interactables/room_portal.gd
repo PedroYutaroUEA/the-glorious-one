@@ -24,7 +24,7 @@ func _sync_portal_style() -> void:
 		if _sprite != null:
 			_sprite.sprite_frames = GROUND_HATCH_FRAMES
 			_sprite.offset = Vector2(0.0, -8.0)
-			_sprite.z_index = -1
+			_sprite.z_index = 0
 			_sprite.play(&"open")
 		if _shape != null:
 			var rect: RectangleShape2D = RectangleShape2D.new()

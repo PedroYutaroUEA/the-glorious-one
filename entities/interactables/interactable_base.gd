@@ -14,6 +14,8 @@ var _is_focused: bool = false
 
 
 func _ready() -> void:
+	if z_index < 1:
+		z_index = 1
 	collision_layer = 16
 	monitorable = true
 	if interaction_enabled:

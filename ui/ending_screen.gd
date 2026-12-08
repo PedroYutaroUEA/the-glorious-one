@@ -137,11 +137,11 @@ func _on_restart_pressed() -> void:
 	dismiss()
 	SaveManager.prepare_new_game(false)
 	restart_chosen.emit()
-	get_tree().reload_current_scene()
+	LoadingScreen.transition_to_scene("res://scenes/main.tscn", "REINICIANDO CICLO...", "GERANDO SETORES DE ALPHA-5")
 
 
 func _on_main_menu_pressed() -> void:
 	dismiss()
 	TimeManager.pause_cycle()
 	main_menu_chosen.emit()
-	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
+	LoadingScreen.transition_to_scene(MAIN_MENU_SCENE_PATH, "VOLTANDO AO MENU...", "ENCERRANDO SESSÃO")
