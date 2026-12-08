@@ -62,6 +62,7 @@ func _run() -> void:
 	_cleanup_test_files()
 
 	await _test_campaign_graph_and_dev_gating()
+	await _test_block_4_1_polish()
 	await _test_item_drop_persistence_and_pulse_energy()
 	await _test_multi_seed_quota_and_procgen_invariants()
 	await _test_pre_truth_water_respawn_and_ending_two()
@@ -497,10 +498,9 @@ func _test_item_drop_persistence_and_pulse_energy() -> void:
 	)
 	_assert(not player1.is_held_item_visible(), "Held item sprite hides when inventory is empty")
 	_assert(
-		hud1._key_tag.text == "CHAVE --"
-		and hud1._pendrive_count.text == "DOC x0"
-		and hud1._access_tag.text == "ACESSO --"
-		and hud1._relic_count.text == "REL x0",
+		hud1._main_item_tag.text == "VAZIO"
+		and hud1._owned_count_label.text == "ITENS: 0"
+		and hud1._queue_pos_label.text == "FILA: --",
 		"PlayerHUD immediately reflects all dropped items"
 	)
 	_assert(
@@ -886,5 +886,78 @@ func _test_ending_one_retreat_and_ending_three_confront() -> void:
 	_assert(not player2._is_dead and GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE, "Post-Ending 3 free-roam water death respawns normally without locking")
 
 	main2.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _test_block_4_1_polish() -> void:
+	SaveManager.prepare_new_game(true)
+	GameState.reset_state(GameState.DEFAULT_WORLD_SEED)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+
+	_assert(LoadingScreen != null and LoadingScreen.layer == 40 and LoadingScreen.process_mode == Node.PROCESS_MODE_ALWAYS, "LoadingScreen autoload mounted on layer=40 with PROCESS_MODE_ALWAYS")
+	_assert(not LoadingScreen.visible, "LoadingScreen hidden by default for direct main.tscn boot")
+
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var main: WorldController = main_packed.instantiate() as WorldController
+	add_child(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player: Player = main.get_node(^"Player") as Player
+	var hud: PlayerHUD = main.get_node(^"PlayerHUD") as PlayerHUD
+	var inspect: RelicInspectScreen = main.get_node(^"RelicInspectScreen") as RelicInspectScreen
+	var r_cap: BaseRoom = main._rooms[&"s1_capsule"] as BaseRoom
+	var r_central: BaseRoom = main._rooms[&"s2_surface_central"] as BaseRoom
+
+	# 1. Z-order & decorative contrast
+	_assert(r_cap.background_layer.modulate.r < 0.7 and r_cap.background_layer.z_index < r_cap.terrain_layer.z_index, "BackgroundLayer is darkened and behind TerrainLayer")
+	var portal_detour: RoomPortal = r_central.entities_container.get_node_or_null(^"PortalDetour") as RoomPortal
+	var sign_detour: WarningSign = r_central.entities_container.get_node_or_null(^"WarningSignDetour") as WarningSign
+	_assert(portal_detour != null and portal_detour.z_index >= 1 and portal_detour._sprite.z_index >= 0, "RoomPortal (GroundHatch) renders above TerrainLayer")
+	_assert(sign_detour != null and sign_detour.z_index >= 1, "WarningSign renders above TerrainLayer")
+
+	# 2. Wall-push sprint stamina fix
+	player._set_stamina(80.0)
+	player._stamina_regen_timer = 1.0
+	player._is_sprinting_active = true
+	player._update_stamina(0.5, 0.0)
+	_assert(is_equal_approx(player.stamina, 80.0), "Sprint against wall (0 horizontal displacement) does not drain stamina")
+	player._is_sprinting_active = true
+	player._update_stamina(0.5, 12.0)
+	_assert(player.stamina < 80.0, "Sprint with real horizontal displacement drains stamina")
+
+	# 3. Circular N+1 inventory & inert [G] in Mãos Livres + Universal [I] inspection
+	_assert(GameState.selected_item_index == -1 and GameState.carried_item_stack.is_empty(), "Inventory starts empty (N=0, selected_item_index=-1)")
+	_assert(GameState.cycle_selected_item(1).is_empty() and GameState.selected_item_index == -1, "Cycling empty inventory keeps selected_item_index=-1")
+	_assert(not player.inspect_selected_item(), "Inspect is disabled when inventory is empty")
+
+	GameState.collect_false_memory(&"mem_val_41", "Fragmento de teste 4.1")
+	GameState.acquire_quantum_key()
+	_assert(GameState.carried_item_stack.size() == 2 and GameState.selected_item_index == 1, "N=2 selects latest item (index 1)")
+	_assert(hud._owned_count_label.text == "ITENS: 2" and hud._queue_pos_label.text == "FILA: 2/3", "PlayerHUD displays N=2 and queue pos 2/3")
+
+	# Cycle forward: 1 -> -1 (Mãos Livres) -> 0 -> 1
+	player.select_next_carried_item()
+	_assert(GameState.selected_item_index == -1 and not player.is_held_item_visible(), "Cycle wraps from N-1 to Mãos Livres (-1) and hides HeldItemSprite")
+	_assert(player.drop_carried_item().is_empty(), "[G] drop is inert in Mãos Livres")
+	_assert(not player.inspect_selected_item(), "[I] inspect is inert in Mãos Livres")
+
+	player.select_next_carried_item()
+	_assert(GameState.selected_item_index == 0 and player.is_held_item_visible(), "Cycle wraps from Mãos Livres (-1) to index 0")
+
+	# Universal [I] inspection for FalseMemory & QuantumKey (no spoilers)
+	_assert(player.inspect_selected_item() and inspect.is_inspect_open(), "[I] opens RelicInspectScreen for FalseMemory")
+	_assert(inspect._truth_caption_label.text.find("Gatoruja") == -1, "FalseMemory inspection contains zero spoilers before Truth Sanctuary")
+	inspect.close_inspect()
+	await get_tree().process_frame
+
+	player.select_next_carried_item()
+	_assert(GameState.selected_item_index == 1 and player.inspect_selected_item() and inspect.is_inspect_open(), "[I] opens RelicInspectScreen for QuantumKey")
+	inspect.close_inspect()
+	await get_tree().process_frame
+
+	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

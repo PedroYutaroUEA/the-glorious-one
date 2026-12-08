@@ -419,30 +419,73 @@ func get_selected_carried_item() -> Dictionary:
 
 func cycle_selected_item(delta: int = 1) -> Dictionary:
 	_prune_carried_stack()
-	if carried_item_stack.is_empty():
+	var total_items: int = carried_item_stack.size()
+	if total_items == 0:
 		selected_item_index = -1
 		_emit_selected_item_changed()
 		return {}
+	# Ring size is N + 1: indices 0..N-1 are carried items, index N maps to -1 ("Mãos Livres").
+	var ring_size: int = total_items + 1
+	var current_pos: int = total_items if (selected_item_index < 0 or selected_item_index >= total_items) else selected_item_index
 	var step: int = 1 if delta >= 0 else -1
-	if selected_item_index < 0 or selected_item_index >= carried_item_stack.size():
-		selected_item_index = 0
-	else:
-		selected_item_index = posmod(selected_item_index + step, carried_item_stack.size())
+	var next_pos: int = posmod(current_pos + step, ring_size)
+	selected_item_index = -1 if next_pos == total_items else next_pos
 	_emit_selected_item_changed()
-	return carried_item_stack[selected_item_index].duplicate(true)
+	return get_selected_carried_item()
 
 
 func request_inspect_selected_item() -> bool:
 	var sel: Dictionary = get_selected_carried_item()
 	if sel.is_empty():
 		return false
-	if StringName(String(sel.get("type", ""))) != &"narrative_relic":
-		return false
-	var relic_id: StringName = StringName(String(sel.get("id", "")))
+	var item_type: StringName = StringName(String(sel.get("type", "")))
+	var item_id: StringName = StringName(String(sel.get("id", "")))
 	var meta: Dictionary = (sel.get("meta", {}) as Dictionary).duplicate(true)
-	if collected_relics.has(relic_id):
-		meta = (collected_relics[relic_id] as Dictionary).duplicate(true)
-	relic_inspect_requested.emit(relic_id, meta)
+
+	match item_type:
+		&"narrative_relic":
+			if collected_relics.has(item_id):
+				meta = (collected_relics[item_id] as Dictionary).duplicate(true)
+		&"false_memory":
+			var mem_text: String = String(meta.get("text", collected_memory_texts.get(item_id, "")))
+			meta["title"] = "Fragmento de Memória"
+			meta["art_path"] = "res://assets/sprites/collectibles/false_memory.png"
+			meta["art_region"] = Rect2(0.0, 0.0, 16.0, 16.0)
+			meta["guide_caption"] = "REGISTRO COGNITIVO AUTORIZADO — Memória de referência da Missão Alpha-5. Manter em cache para estabilidade."
+			meta["truth_caption"] = (
+				"\"%s\" — A cena soa familiar, mas os detalhes visuais parecem sintéticos e fora de época." % mem_text
+				if not mem_text.is_empty()
+				else "Registro mnemônico com bordas sintéticas e timestamps inconsistentes com a superfície."
+			)
+		&"quantum_key":
+			meta["title"] = "Chave Quântica"
+			meta["art_path"] = "res://assets/sprites/ui/hud_icon_quantum_key.png"
+			meta["guide_caption"] = "DISPOSITIVO NÃO AUTORIZADO — Hardware criptográfico obsoleto. Risco de corrupção. Descarte com [G]."
+			meta["truth_caption"] = "Chave física de decriptação RSA em liga desgastada. Compatível com terminais antigos do Bunker."
+		&"access_module":
+			meta["title"] = "Cartão de Acesso"
+			meta["art_path"] = "res://assets/sprites/ui/hud_icon_access_module.png"
+			meta["guide_caption"] = "CREDENCIAL RESTRITA — Módulo de manutenção desativado pelo GUIA_OS. Setores inferiores são restritos."
+			meta["truth_caption"] = "Cartão magnético industrial intacto. Capaz de liberar comportas seladas no Setor 3."
+		&"data_document":
+			var doc_title: String = String(meta.get("title", "Pendrive DOI"))
+			var doc_doi: String = String(meta.get("doi", ""))
+			if collected_documents.has(item_id):
+				var doc_info: Dictionary = collected_documents[item_id] as Dictionary
+				doc_title = String(doc_info.get("title", doc_title))
+				doc_doi = String(doc_info.get("doi", doc_doi))
+			meta["title"] = doc_title
+			meta["art_path"] = "res://assets/sprites/ui/hud_icon_pendrive.png"
+			meta["guide_caption"] = "MÍDIA CONTAMINADA — Armazenamento externo fora da rede do Guia. Leitura bloqueada por segurança."
+			meta["truth_caption"] = (
+				"Pendrive blindado (%s). Os arquivos estão cifrados em RSA e exigem um terminal ativo + chave física." % doc_doi
+				if not doc_doi.is_empty()
+				else "Pendrive blindado com arquivos cifrados em RSA. Exige terminal ativo e chave física para leitura."
+			)
+		_:
+			return false
+
+	relic_inspect_requested.emit(item_id, meta)
 	return true
 
 
@@ -457,7 +500,9 @@ func drop_selected_item(room_id: StringName, world_pos: Vector2) -> Dictionary:
 	_prune_carried_stack()
 	var chosen: Dictionary = {}
 	if not carried_item_stack.is_empty():
-		var idx: int = clampi(selected_item_index, 0, carried_item_stack.size() - 1)
+		if selected_item_index < 0 or selected_item_index >= carried_item_stack.size():
+			return {}
+		var idx: int = selected_item_index
 		chosen = carried_item_stack[idx]
 		carried_item_stack.remove_at(idx)
 		if carried_item_stack.is_empty():
@@ -559,12 +604,16 @@ func _prune_carried_stack() -> void:
 		var c_id: StringName = StringName(String(cur.get("id", "")))
 		if not _is_carried_entry_valid(c_type, c_id):
 			carried_item_stack.remove_at(i)
-			if selected_item_index >= i:
+			if selected_item_index > i:
 				selected_item_index -= 1
+			elif selected_item_index == i:
+				selected_item_index = clampi(selected_item_index, 0, maxi(carried_item_stack.size() - 1, 0))
 	if carried_item_stack.is_empty():
 		selected_item_index = -1
-	else:
-		selected_item_index = clampi(selected_item_index, 0, carried_item_stack.size() - 1)
+	elif selected_item_index >= carried_item_stack.size():
+		selected_item_index = carried_item_stack.size() - 1
+	elif selected_item_index < -1:
+		selected_item_index = -1
 
 
 func _emit_selected_item_changed() -> void:

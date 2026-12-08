@@ -22,6 +22,12 @@ const STAMINA_TRACK_WIDTH: float = 216.0
 const PULSE_TRACK_WIDTH: float = 216.0
 const SOLAR_TRACK_WIDTH: float = 126.0
 
+const ICON_QUANTUM_KEY: Texture2D = preload("res://assets/sprites/ui/hud_icon_quantum_key.png")
+const ICON_PENDRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_pendrive.png")
+const ICON_ACCESS_MODULE: Texture2D = preload("res://assets/sprites/ui/hud_icon_access_module.png")
+const ICON_RELIC_FALLBACK: Texture2D = preload("res://assets/sprites/ui/hud_icon_relic.png")
+const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collectibles/false_memory.png")
+
 @onready var _root: Control = $Root
 @onready var _battery_fill: ColorRect = $Root/BatteryGroup/BatteryTrack/BatteryFill
 @onready var _battery_percent: Label = $Root/BatteryGroup/BatteryPercent
@@ -29,18 +35,11 @@ const SOLAR_TRACK_WIDTH: float = 126.0
 @onready var _stamina_fill: ColorRect = $Root/BatteryGroup/StaminaTrack/StaminaFill
 @onready var _pulse_fill: ColorRect = $Root/BatteryGroup/PulseTrack/PulseFill
 
-@onready var _key_slot_bg: NinePatchRect = $Root/KeyItemsGroup/QuantumKeySlot/SlotBg
-@onready var _key_icon: TextureRect = $Root/KeyItemsGroup/QuantumKeySlot/KeyIcon
-@onready var _key_tag: Label = $Root/KeyItemsGroup/QuantumKeySlot/KeyTag
-@onready var _pendrive_slot_bg: NinePatchRect = $Root/KeyItemsGroup/PendriveSlot/SlotBg
-@onready var _pendrive_icon: TextureRect = $Root/KeyItemsGroup/PendriveSlot/PendriveIcon
-@onready var _pendrive_count: Label = $Root/KeyItemsGroup/PendriveSlot/PendriveCount
-@onready var _access_slot_bg: NinePatchRect = $Root/KeyItemsGroup/AccessModuleSlot/SlotBg
-@onready var _access_icon: TextureRect = $Root/KeyItemsGroup/AccessModuleSlot/AccessIcon
-@onready var _access_tag: Label = $Root/KeyItemsGroup/AccessModuleSlot/AccessTag
-@onready var _relic_slot_bg: NinePatchRect = $Root/KeyItemsGroup/RelicSlot/SlotBg
-@onready var _relic_icon: TextureRect = $Root/KeyItemsGroup/RelicSlot/RelicIcon
-@onready var _relic_count: Label = $Root/KeyItemsGroup/RelicSlot/RelicCount
+@onready var _main_slot_bg: NinePatchRect = $Root/KeyItemsGroup/MainItemSlot/SlotBg
+@onready var _main_item_icon: TextureRect = $Root/KeyItemsGroup/MainItemSlot/ItemIcon
+@onready var _main_item_tag: Label = $Root/KeyItemsGroup/MainItemSlot/ItemTag
+@onready var _owned_count_label: Label = $Root/KeyItemsGroup/OwnedCountLabel
+@onready var _queue_pos_label: Label = $Root/KeyItemsGroup/QueuePosLabel
 @onready var _selected_item_label: Label = $Root/KeyItemsGroup/SelectedItemLabel
 @onready var _inventory_controls_label: Label = $Root/KeyItemsGroup/InventoryControlsLabel
 
@@ -56,12 +55,16 @@ var _pulse_clock: float = 0.0
 var _ending_three_active: bool = false
 var _clock_atlas: AtlasTexture = null
 var _signal_atlas: AtlasTexture = null
+var _memory_icon_atlas: AtlasTexture = null
 
 
 func _ready() -> void:
 	_enforce_passthrough_controls(_root)
 	_clock_atlas = _clock_icon.texture as AtlasTexture
 	_signal_atlas = _signal_icon.texture as AtlasTexture
+	_memory_icon_atlas = AtlasTexture.new()
+	_memory_icon_atlas.atlas = TEX_FALSE_MEMORY_SHEET
+	_memory_icon_atlas.region = Rect2(0.0, 0.0, 16.0, 16.0)
 
 	GameState.player_health_changed.connect(_on_player_health_changed)
 	GameState.player_stamina_changed.connect(_on_player_stamina_changed)
@@ -70,6 +73,7 @@ func _ready() -> void:
 	GameState.access_module_acquired.connect(_on_access_module_acquired)
 	GameState.document_collected.connect(_on_document_collected)
 	GameState.relic_collected.connect(_on_relic_collected)
+	GameState.false_memory_collected.connect(_on_false_memory_collected)
 	GameState.inventory_changed.connect(_on_inventory_changed)
 	GameState.selected_item_changed.connect(_on_selected_item_changed)
 	GameState.ending_triggered.connect(_on_ending_triggered)
@@ -169,6 +173,10 @@ func _on_relic_collected(_relic_id: StringName, _relic_data: Dictionary, _total:
 	_sync_key_items()
 
 
+func _on_false_memory_collected(_memory_id: StringName, _total: int) -> void:
+	_sync_key_items()
+
+
 func _on_inventory_changed() -> void:
 	_sync_key_items()
 
@@ -178,65 +186,107 @@ func _on_selected_item_changed(_selected_entry: Dictionary, _selected_index: int
 
 
 func _sync_key_items() -> void:
-	if GameState.has_quantum_key:
-		_key_icon.modulate = Color.WHITE
-		_key_tag.text = "CHAVE OK"
-		_key_tag.add_theme_color_override(&"font_color", COLOR_CHARGE_HIGH)
-	else:
-		_key_icon.modulate = COLOR_DIM_ICON
-		_key_tag.text = "CHAVE --"
-		_key_tag.add_theme_color_override(&"font_color", COLOR_BORDER)
-
-	var doc_count: int = GameState.get_collected_document_count()
-	if doc_count > 0:
-		_pendrive_icon.modulate = Color.WHITE
-		_pendrive_count.text = "DOC x%d" % doc_count
-		_pendrive_count.add_theme_color_override(&"font_color", COLOR_DOC_ACTIVE)
-	else:
-		_pendrive_icon.modulate = COLOR_DIM_ICON
-		_pendrive_count.text = "DOC x0"
-		_pendrive_count.add_theme_color_override(&"font_color", COLOR_BORDER)
-
-	if GameState.has_access_module:
-		_access_icon.modulate = Color.WHITE
-		_access_tag.text = "ACESSO OK"
-		_access_tag.add_theme_color_override(&"font_color", COLOR_RELIC_ACTIVE)
-	else:
-		_access_icon.modulate = COLOR_DIM_ICON
-		_access_tag.text = "ACESSO --"
-		_access_tag.add_theme_color_override(&"font_color", COLOR_BORDER)
-
-	var relic_count: int = GameState.get_collected_relic_count()
-	if relic_count > 0:
-		_relic_icon.modulate = Color.WHITE
-		_relic_count.text = "REL x%d" % relic_count
-		_relic_count.add_theme_color_override(&"font_color", COLOR_RELIC_ACTIVE)
-	else:
-		_relic_icon.modulate = COLOR_DIM_ICON
-		_relic_count.text = "REL x0"
-		_relic_count.add_theme_color_override(&"font_color", COLOR_BORDER)
-
+	var total_carried: int = GameState.carried_item_stack.size()
 	var selected: Dictionary = GameState.get_selected_carried_item()
-	var sel_type: StringName = StringName(String(selected.get("type", ""))) if not selected.is_empty() else &""
-	_key_slot_bg.modulate = COLOR_SLOT_SELECTED if sel_type == &"quantum_key" else Color.WHITE
-	_pendrive_slot_bg.modulate = COLOR_SLOT_SELECTED if sel_type == &"data_document" else Color.WHITE
-	_access_slot_bg.modulate = COLOR_SLOT_SELECTED if sel_type == &"access_module" else Color.WHITE
-	_relic_slot_bg.modulate = COLOR_SLOT_SELECTED if sel_type == &"narrative_relic" else Color.WHITE
 
-	if selected.is_empty():
+	_owned_count_label.text = "ITENS: %d" % total_carried
+	_owned_count_label.add_theme_color_override(&"font_color", COLOR_TEXT_LIGHT if total_carried > 0 else COLOR_BORDER)
+
+	if total_carried == 0:
+		_main_slot_bg.modulate = Color.WHITE
+		_main_item_icon.texture = null
+		_main_item_icon.visible = false
+		_main_item_tag.text = "VAZIO"
+		_main_item_tag.add_theme_color_override(&"font_color", COLOR_BORDER)
+		_queue_pos_label.text = "FILA: --"
+		_queue_pos_label.add_theme_color_override(&"font_color", COLOR_BORDER)
 		_selected_item_label.text = "ITEM: (vazio)"
 		_selected_item_label.add_theme_color_override(&"font_color", COLOR_BORDER)
-		_inventory_controls_label.text = "[X] Selecionar   [G] Soltar"
-	else:
-		var item_name: String = GameState.get_item_display_name(selected)
-		var total_carried: int = GameState.carried_item_stack.size()
-		var idx_display: int = clampi(GameState.selected_item_index + 1, 1, maxi(total_carried, 1))
-		_selected_item_label.text = "ITEM (%d/%d): %s" % [idx_display, total_carried, item_name]
-		_selected_item_label.add_theme_color_override(&"font_color", COLOR_CHARGE_MID if GameState.is_forbidden_item_type(sel_type) else COLOR_TEXT_LIGHT)
-		if sel_type == &"narrative_relic":
-			_inventory_controls_label.text = "[X] Selecionar   [G] Soltar   [I] Inspecionar"
-		else:
-			_inventory_controls_label.text = "[X] Selecionar   [G] Soltar"
+		_inventory_controls_label.text = "(inventário vazio)"
+		return
+
+	var ring_size: int = total_carried + 1
+	if selected.is_empty():
+		_main_slot_bg.modulate = Color.WHITE
+		_main_item_icon.texture = null
+		_main_item_icon.visible = false
+		_main_item_tag.text = "LIVRE"
+		_main_item_tag.add_theme_color_override(&"font_color", COLOR_CHARGE_HIGH)
+		_queue_pos_label.text = "FILA: %d/%d (MÃOS LIVRES)" % [ring_size, ring_size]
+		_queue_pos_label.add_theme_color_override(&"font_color", COLOR_CHARGE_HIGH)
+		_selected_item_label.text = "ITEM (%d/%d): MÃOS LIVRES" % [ring_size, ring_size]
+		_selected_item_label.add_theme_color_override(&"font_color", COLOR_CHARGE_HIGH)
+		_inventory_controls_label.text = "[X] Selecionar   (mãos livres)"
+		return
+
+	var sel_type: StringName = StringName(String(selected.get("type", "")))
+	var meta: Dictionary = selected.get("meta", {}) as Dictionary
+	var item_name: String = GameState.get_item_display_name(selected)
+	var idx_display: int = clampi(GameState.selected_item_index + 1, 1, total_carried)
+
+	_main_slot_bg.modulate = COLOR_SLOT_SELECTED
+	_main_item_icon.texture = _resolve_item_icon(sel_type, meta)
+	_main_item_icon.modulate = Color.WHITE
+	_main_item_icon.visible = (_main_item_icon.texture != null)
+	_main_item_tag.text = _resolve_item_tag(sel_type)
+	_main_item_tag.add_theme_color_override(&"font_color", _resolve_item_color(sel_type))
+
+	_queue_pos_label.text = "FILA: %d/%d" % [idx_display, ring_size]
+	_queue_pos_label.add_theme_color_override(&"font_color", COLOR_SLOT_SELECTED)
+	_selected_item_label.text = "ITEM (%d/%d): %s" % [idx_display, ring_size, item_name]
+	_selected_item_label.add_theme_color_override(
+		&"font_color",
+		COLOR_CHARGE_MID if GameState.is_forbidden_item_type(sel_type) else COLOR_TEXT_LIGHT
+	)
+	_inventory_controls_label.text = "[X] Selecionar   [G] Soltar   [I] Inspecionar"
+
+
+func _resolve_item_icon(item_type: StringName, meta: Dictionary) -> Texture2D:
+	match item_type:
+		&"quantum_key":
+			return ICON_QUANTUM_KEY
+		&"data_document":
+			return ICON_PENDRIVE
+		&"access_module":
+			return ICON_ACCESS_MODULE
+		&"false_memory":
+			return _memory_icon_atlas
+		&"narrative_relic":
+			var icon_p: String = String(meta.get("icon_path", ""))
+			if not icon_p.is_empty() and ResourceLoader.exists(icon_p):
+				var tex: Texture2D = load(icon_p) as Texture2D
+				if tex != null:
+					return tex
+			return ICON_RELIC_FALLBACK
+	return null
+
+
+func _resolve_item_tag(item_type: StringName) -> String:
+	match item_type:
+		&"quantum_key":
+			return "CHAVE"
+		&"data_document":
+			return "DOC"
+		&"access_module":
+			return "ACESSO"
+		&"false_memory":
+			return "MEMÓRIA"
+		&"narrative_relic":
+			return "RELÍQUIA"
+	return "ITEM"
+
+
+func _resolve_item_color(item_type: StringName) -> Color:
+	match item_type:
+		&"quantum_key":
+			return COLOR_CHARGE_HIGH
+		&"data_document":
+			return COLOR_DOC_ACTIVE
+		&"access_module", &"narrative_relic":
+			return COLOR_RELIC_ACTIVE
+		&"false_memory":
+			return COLOR_CHARGE_MID
+	return COLOR_TEXT_LIGHT
 
 
 func _on_time_updated(normalized_time: float, phase: TimeManager.Phase) -> void:

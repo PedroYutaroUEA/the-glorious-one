@@ -21,6 +21,7 @@ GameState="*res://autoloads/GameState.gd"
 TimeManager="*res://autoloads/TimeManager.gd"
 GuideManager="*res://autoloads/GuideManager.gd"
 SaveManager="*res://autoloads/SaveManager.gd"
+LoadingScreen="*res://ui/loading_screen.tscn"
 
 [display]
 

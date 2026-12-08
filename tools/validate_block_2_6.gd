@@ -104,13 +104,19 @@ func _run_tests() -> void:
 	var pct_label: Label = player_hud.get_node(^"Root/BatteryGroup/BatteryPercent") as Label
 	_assert(pct_label.text == "25%", "PlayerHUD battery updates to 25%")
 
+	var owned_lbl: Label = player_hud.get_node(^"Root/KeyItemsGroup/OwnedCountLabel") as Label
+	var item_tag: Label = player_hud.get_node(^"Root/KeyItemsGroup/MainItemSlot/ItemTag") as Label
+	var queue_lbl: Label = player_hud.get_node(^"Root/KeyItemsGroup/QueuePosLabel") as Label
+	_assert(owned_lbl.text == "ITENS: 0" and item_tag.text == "VAZIO", "PlayerHUD starts with 0 items and VAZIO slot")
+
 	GameState.acquire_quantum_key()
-	var key_tag: Label = player_hud.get_node(^"Root/KeyItemsGroup/QuantumKeySlot/KeyTag") as Label
-	_assert(key_tag.text == "CHAVE OK", "PlayerHUD Quantum Key slot activates")
+	_assert(owned_lbl.text == "ITENS: 1" and item_tag.text == "CHAVE" and queue_lbl.text == "FILA: 1/2", "PlayerHUD MainItemSlot activates Quantum Key (1/2)")
 
 	GameState.collect_document(&"doc_val_01", "Doc Test", "10.48550/arXiv.2026.TEST")
-	var doc_lbl: Label = player_hud.get_node(^"Root/KeyItemsGroup/PendriveSlot/PendriveCount") as Label
-	_assert(doc_lbl.text == "DOC x1", "PlayerHUD Pendrive slot counts DOC x1")
+	_assert(owned_lbl.text == "ITENS: 2" and item_tag.text == "DOC" and queue_lbl.text == "FILA: 2/3", "PlayerHUD MainItemSlot activates Pendrive (2/3)")
+
+	GameState.cycle_selected_item(1)
+	_assert(GameState.selected_item_index == -1 and item_tag.text == "LIVRE" and queue_lbl.text.find("MÃOS LIVRES") != -1, "PlayerHUD circular N+1 reaches Mãos Livres (-1)")
 
 	# 4. GuideHUD & GuideDirector behaviors (normal, warning, evasion, night glitch)
 	GuideManager.push_message("Teste normal", GuideManager.MessageType.DIALOG, 3.0)
