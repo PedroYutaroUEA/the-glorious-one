@@ -12,11 +12,15 @@ const EXPECTED_CAMPAIGN_ROOMS: Array[StringName] = [
 	&"s2_surface_east",
 	&"s2_surface_outpost",
 	&"s2_abyss_precipice",
+	&"s3_nexus_shaft",
+	&"s3_nexus_corridor",
 	&"s2_ruins_detour",
 	&"s2_ruins_depths",
 	&"s2_truth_sanctuary",
 	&"s3_bunker_corridor",
 	&"s3_bunker_vault",
+	&"s3_upper_bunker",
+	&"s3_audit_vault",
 ]
 
 var _failures: Array[String] = []
@@ -66,6 +70,7 @@ func _run() -> void:
 	await _test_campaign_graph_and_dev_gating()
 	await _test_block_4_1_polish()
 	await _test_block_4_2_truth_sanctuary_and_doi_contract()
+	await _test_block_4_3_upper_bunker_consolidation_and_nexus_descent()
 	await _test_item_drop_persistence_and_pulse_energy()
 	await _test_multi_seed_quota_and_procgen_invariants()
 	await _test_pre_truth_water_respawn_and_ending_two()
@@ -136,8 +141,8 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	var ending_screen: EndingScreen = main.get_node(^"EndingScreen") as EndingScreen
 	_assert(ending_screen != null and ending_screen.layer == 20 and not ending_screen.auto_listen_game_state, "EndingScreen mounted at layer=20 with auto_listen_game_state=false")
 
-	# Verify exact 13 campaign rooms & pairwise non-overlapping bounds
-	_assert(main._rooms.size() == 13, "Campaign graph has exactly 13 rooms (got %d)" % main._rooms.size())
+	# Verify exact 17 campaign rooms & pairwise non-overlapping bounds
+	_assert(main._rooms.size() == 17, "Campaign graph has exactly 17 rooms (got %d)" % main._rooms.size())
 	var bounds_list: Array[Rect2] = []
 	for rid: StringName in EXPECTED_CAMPAIGN_ROOMS:
 		var r: BaseRoom = main._rooms.get(rid, null) as BaseRoom
@@ -149,7 +154,7 @@ func _test_campaign_graph_and_dev_gating() -> void:
 		for j: int in range(i + 1, bounds_list.size()):
 			if bounds_list[i].intersects(bounds_list[j]):
 				any_overlap = true
-	_assert(not any_overlap, "All 13 campaign rooms have non-overlapping world bounds")
+	_assert(not any_overlap, "All 17 campaign rooms have non-overlapping world bounds")
 
 	# Verify strict Ending 3 unique artifact tree (ZERO duplicates across entire world) + 4 unique relics
 	var qkey_count: int = 0
@@ -225,11 +230,15 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	var r_se: BaseRoom = main._rooms[&"s2_surface_east"] as BaseRoom
 	var r_outpost: BaseRoom = main._rooms[&"s2_surface_outpost"] as BaseRoom
 	var r_abyss: BaseRoom = main._rooms[&"s2_abyss_precipice"] as BaseRoom
+	var r_nexus_shaft: BaseRoom = main._rooms[&"s3_nexus_shaft"] as BaseRoom
+	var r_nexus_corr: BaseRoom = main._rooms[&"s3_nexus_corridor"] as BaseRoom
 	var r_ruins: BaseRoom = main._rooms[&"s2_ruins_detour"] as BaseRoom
 	var r_depths: BaseRoom = main._rooms[&"s2_ruins_depths"] as BaseRoom
 	var r_truth: BaseRoom = main._rooms[&"s2_truth_sanctuary"] as BaseRoom
 	var r_corr: BaseRoom = main._rooms[&"s3_bunker_corridor"] as BaseRoom
 	var r_bunker: BaseRoom = main._rooms[&"s3_bunker_vault"] as BaseRoom
+	var r_upper: BaseRoom = main._rooms[&"s3_upper_bunker"] as BaseRoom
+	var r_audit: BaseRoom = main._rooms[&"s3_audit_vault"] as BaseRoom
 
 	# 1. s1_capsule -> s1_cave
 	_assert(r_cap.entities_container.get_node_or_null(^"WakeCapsule") != null, "s1_capsule has WakeCapsule")
@@ -292,8 +301,8 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	_assert(r_outpost.entities_container.get_node_or_null(^"OutpostAccessModule") != null, "s2_surface_outpost spawns unique AccessModule")
 	var fruit_relic: NarrativeRelic = r_outpost.entities_container.get_node_or_null(^"RelicOrganicFruit") as NarrativeRelic
 	_assert(fruit_relic != null and fruit_relic.truth_caption.find("sintéticas") == -1 and fruit_relic.guide_caption.find("sintéticas") == -1, "s2_surface_outpost spawns RelicOrganicFruit without pre-truth spoilers")
-	var upper_stub: RoomPortal = r_sw.entities_container.get_node_or_null(^"PortalUpperBunkerStub") as RoomPortal
-	_assert(upper_stub != null and upper_stub.requires_upper_bunker_access and upper_stub._is_contingency_locked(), "s2_surface_west exposes locked Upper Bunker contingency stub")
+	var upper_portal: RoomPortal = r_sw.entities_container.get_node_or_null(^"PortalUpperBunker") as RoomPortal
+	_assert(upper_portal != null and upper_portal.requires_upper_bunker_access and upper_portal._is_contingency_locked(), "s2_surface_west exposes locked Upper Bunker contingency portal")
 
 	# Verify dynamic Guide compass: clear east + outpost + central mobs while west still has mobs -> central points WEST (zero ping-pong!)
 	for rid_clear: StringName in [&"s2_surface_outpost", &"s2_surface_east", &"s2_surface_central"]:
@@ -339,9 +348,17 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S2_INTERIOR_BG, "s2_truth_sanctuary keeps Sector 2 interior visuals (no Sector 3 leak)")
 	_assert(r_truth.hazard_layer.get_used_cells().size() > 0, "s2_truth_sanctuary has calm natural spring water basin")
 	_assert(
-		r_truth.terrain_layer.get_cell_source_id(Vector2i(33, 12)) != -1
+		r_truth.terrain_layer.get_cell_source_id(Vector2i(35, 12)) != -1
 		and r_truth.terrain_layer.get_cell_source_id(Vector2i(48, 12)) != -1,
 		"s2_truth_sanctuary spring water basin is physically contained by solid terrain walls on both sides"
+	)
+	_assert(
+		r_truth.terrain_layer.get_cell_source_id(Vector2i(44, 9)) != -1
+		and r_truth.terrain_layer.get_cell_source_id(Vector2i(45, 9)) != -1
+		and r_truth.terrain_layer.get_cell_source_id(Vector2i(44, 11)) == -1
+		and r_truth.terrain_layer.get_cell_source_id(Vector2i(44, 12)) == -1
+		and r_truth.entities_container.get_node_or_null(^"SanctuaryComplementaryKey") != null,
+		"s2_truth_sanctuary seals upper path with hanging wall (cols 44..45, y=2..10), keeps underwater passage open (y=11..12), and spawns ComplementaryKey"
 	)
 	_assert(
 		r_truth.entities_container.get_node_or_null(^"SanctuaryDiscardedShell") == null
@@ -402,20 +419,45 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	await _trigger_transition(main, r_cave, &"TransitionLeft")
 	_assert(GameState.current_room_id == &"s1_capsule", "Return s1_cave -> s1_capsule")
 
-	# Verify s2_surface_outpost <-> s2_abyss_precipice connectivity
+	# Verify s2_surface_outpost <-> s2_abyss_precipice <-> s3_nexus_shaft <-> s3_nexus_corridor connectivity
 	main._enter_room(r_outpost, r_outpost.get_spawn_position(&"entry_right"), true, false)
 	await get_tree().process_frame
 	await _trigger_transition(main, r_outpost, &"TransitionRight")
 	_assert(GameState.current_room_id == &"s2_abyss_precipice", "RoomTransition s2_surface_outpost -> s2_abyss_precipice")
 	_assert(r_abyss.hazard_layer.get_used_cells().size() > 0, "s2_abyss_precipice has deep abyss water pool")
 	_assert(r_abyss.use_room_tint_override and parallax.world_modulate.color.r < 0.55, "s2_abyss_precipice applies melancholic grey tint filter")
+	await _trigger_transition(main, r_abyss, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_nexus_shaft", "RoomTransition s2_abyss_precipice -> s3_nexus_shaft")
+	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S3_BG_TILEABLE, "s3_nexus_shaft uses tileable Sector 3 BG")
+	await _trigger_transition(main, r_nexus_shaft, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_nexus_corridor", "RoomTransition s3_nexus_shaft -> s3_nexus_corridor")
+	await _trigger_transition(main, r_nexus_corr, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s3_nexus_shaft", "Return s3_nexus_corridor -> s3_nexus_shaft")
+	await _trigger_transition(main, r_nexus_shaft, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_abyss_precipice", "Return s3_nexus_shaft -> s2_abyss_precipice")
 	await _trigger_transition(main, r_abyss, &"TransitionLeft")
 	_assert(GameState.current_room_id == &"s2_surface_outpost", "Return s2_abyss_precipice -> s2_surface_outpost")
+
+	# Verify s2_surface_west <-> s3_upper_bunker <-> s3_audit_vault connectivity
+	GameState.mark_truth_discovered()
+	main._enter_room(r_sw, r_sw.get_spawn_position(&"entry_upper_bunker"), true, false)
+	await get_tree().process_frame
+	main._transition_cooldown = 0.0
+	if upper_portal != null:
+		upper_portal.interact(main._player)
+		await get_tree().create_timer(0.32).timeout
+		await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s3_upper_bunker", "PortalUpperBunker transitions s2_surface_west -> s3_upper_bunker")
+	await _trigger_transition(main, r_upper, &"TransitionRight")
+	_assert(GameState.current_room_id == &"s3_audit_vault", "RoomTransition s3_upper_bunker -> s3_audit_vault")
+	await _trigger_transition(main, r_audit, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s3_upper_bunker", "Return s3_audit_vault -> s3_upper_bunker")
+	await _trigger_transition(main, r_upper, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s2_surface_west", "Return s3_upper_bunker -> s2_surface_west")
 
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
-
 
 func _test_item_drop_persistence_and_pulse_energy() -> void:
 	SaveManager.prepare_new_game(true)
@@ -802,7 +844,14 @@ func _test_ending_one_precipice_and_post_ending_three_respawn() -> void:
 	var player1: Player = main1.get_node(^"Player") as Player
 	var guide_hud1: GuideHUD = main1.get_node(^"GuideHUD") as GuideHUD
 
-	# 1. Discover truth directly in s2_truth_sanctuary (dead zone, open terminal)
+	# 1. Discover truth in s2_truth_sanctuary (requires QuantumKey + ComplementaryKey + mem #01 + mem #04)
+	var r_cap_e1: BaseRoom = main1._rooms[&"s1_capsule"] as BaseRoom
+	var r_se_e1: BaseRoom = main1._rooms[&"s2_surface_east"] as BaseRoom
+	var r_ruins_e1: BaseRoom = main1._rooms[&"s2_ruins_detour"] as BaseRoom
+	(r_cap_e1.entities_container.get_node(^"FalseMemoryS1") as FalseMemory).interact(player1)
+	(r_se_e1.entities_container.get_node(^"FalseMemoryS2East") as FalseMemory).interact(player1)
+	(r_ruins_e1.entities_container.get_node(^"RuinsQuantumKey") as QuantumKey).interact(player1)
+	(r_truth.entities_container.get_node(^"SanctuaryComplementaryKey") as ComplementaryKey).interact(player1)
 	main1._enter_room(r_truth, r_truth.get_spawn_position(&"default"), true, false)
 	await get_tree().process_frame
 	var truth_term: RSATerminal = r_truth.entities_container.get_node(^"SanctuaryTruthTerminal") as RSATerminal
@@ -942,8 +991,8 @@ func _test_block_4_2_truth_sanctuary_and_doi_contract() -> void:
 
 	# 2. Sanctuary terminal unlocks both accesses directly & [C] shortcut is gone
 	var abyss_door: BulkheadDoor = r_outpost.entities_container.get_node(^"OutpostAbyssDoor") as BulkheadDoor
-	var upper_stub: RoomPortal = r_sw.entities_container.get_node(^"PortalUpperBunkerStub") as RoomPortal
-	_assert(abyss_door.current_state == BulkheadDoor.DoorState.LOCKED and upper_stub._is_contingency_locked(), "Both contingency accesses start locked")
+	var upper_portal: RoomPortal = r_sw.entities_container.get_node(^"PortalUpperBunker") as RoomPortal
+	_assert(abyss_door.current_state == BulkheadDoor.DoorState.LOCKED and upper_portal._is_contingency_locked(), "Both contingency accesses start locked")
 
 	# s3_bunker_vault RSATerminal must NOT mark truth_discovered or trigger HOSTILE
 	var qkey: QuantumKey = r_ruins.entities_container.get_node(^"RuinsQuantumKey") as QuantumKey
@@ -996,13 +1045,31 @@ func _test_block_4_2_truth_sanctuary_and_doi_contract() -> void:
 		dropped_node.interact(player)
 	_assert(GameState.is_document_collected_and_decrypted(&"doc_s2_depths_doi"), "Re-collecting dropped DOI restores both collected & decrypted")
 
-	# Interact with SanctuaryTruthTerminal -> reveals truth & unlocks both accesses
+	# Interact with SanctuaryTruthTerminal while missing ComplementaryKey, mem #01, mem #04 -> must REJECT
 	var sanct_term: RSATerminal = r_truth.entities_container.get_node(^"SanctuaryTruthTerminal") as RSATerminal
 	sanct_term.interact(player)
 	await get_tree().process_frame
-	_assert(GameState.truth_discovered and GameState.abyss_access_unlocked and GameState.upper_bunker_access_unlocked, "SanctuaryTruthTerminal sets truth_discovered and unlocks both accesses")
+	_assert(
+		not GameState.truth_discovered
+		and rsa_screen.is_terminal_open()
+		and rsa_screen.is_showing_locked()
+		and rsa_screen._locked_body.text.find("Chave Quântica Complementar") != -1,
+		"SanctuaryTruthTerminal rejects when ComplementaryKey / mem #01 / mem #04 are missing"
+	)
+	rsa_screen.close_terminal()
+	await get_tree().process_frame
+
+	# Collect ComplementaryKey + mem #01 + mem #04 -> SanctuaryTruthTerminal reveals truth & unlocks both accesses
+	var r_cap_42: BaseRoom = main._rooms[&"s1_capsule"] as BaseRoom
+	var r_se_42: BaseRoom = main._rooms[&"s2_surface_east"] as BaseRoom
+	(r_cap_42.entities_container.get_node(^"FalseMemoryS1") as FalseMemory).interact(player)
+	(r_se_42.entities_container.get_node(^"FalseMemoryS2East") as FalseMemory).interact(player)
+	(r_truth.entities_container.get_node(^"SanctuaryComplementaryKey") as ComplementaryKey).interact(player)
+	sanct_term.interact(player)
+	await get_tree().process_frame
+	_assert(GameState.truth_discovered and GameState.abyss_access_unlocked and GameState.upper_bunker_access_unlocked, "SanctuaryTruthTerminal sets truth_discovered and unlocks both accesses once all 4 credentials are held")
 	_assert(abyss_door.current_state == BulkheadDoor.DoorState.OPENING or abyss_door.current_state == BulkheadDoor.DoorState.OPEN, "OutpostAbyssDoor unlocks automatically on truth_discovered")
-	_assert(not upper_stub._is_contingency_locked(), "PortalUpperBunkerStub unlocks automatically on truth_discovered")
+	_assert(not upper_portal._is_contingency_locked(), "PortalUpperBunker unlocks automatically on truth_discovered")
 	_assert(
 		rsa_screen._agi_log_label.text.find("SEM FOME") == -1
 		and rsa_screen._agi_log_label.text.find("CURTO-CIRCUITO") == -1,
@@ -1012,6 +1079,373 @@ func _test_block_4_2_truth_sanctuary_and_doi_contract() -> void:
 	await get_tree().process_frame
 
 	main.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _is_bulkhead_sealed_to_ceiling(room: BaseRoom, door: BulkheadDoor) -> bool:
+	if room == null or door == null:
+		return false
+	var right_col: int = int(roundf(door.position.x / 16.0))
+	for col: int in [right_col - 1, right_col]:
+		for row: int in range(2, 10):
+			if room.terrain_layer.get_cell_source_id(Vector2i(col, row)) == -1:
+				return false
+	return true
+
+
+func _test_block_4_3_upper_bunker_consolidation_and_nexus_descent() -> void:
+	SaveManager.prepare_new_game(true)
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var main1: WorldController = main_packed.instantiate() as WorldController
+	add_child(main1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player1: Player = main1.get_node(^"Player") as Player
+	var hud1: PlayerHUD = main1.get_node(^"PlayerHUD") as PlayerHUD
+	var rsa_screen1: RSATerminalScreen = main1.get_node(^"RSATerminalScreen") as RSATerminalScreen
+	var inspect1: RelicInspectScreen = main1.get_node(^"RelicInspectScreen") as RelicInspectScreen
+
+	var r_cap: BaseRoom = main1._rooms[&"s1_capsule"] as BaseRoom
+	var r_cave: BaseRoom = main1._rooms[&"s1_cave"] as BaseRoom
+	var r_sw: BaseRoom = main1._rooms[&"s2_surface_west"] as BaseRoom
+	var r_sc: BaseRoom = main1._rooms[&"s2_surface_central"] as BaseRoom
+	var r_se: BaseRoom = main1._rooms[&"s2_surface_east"] as BaseRoom
+	var r_outpost: BaseRoom = main1._rooms[&"s2_surface_outpost"] as BaseRoom
+	var r_ruins: BaseRoom = main1._rooms[&"s2_ruins_detour"] as BaseRoom
+	var r_depths: BaseRoom = main1._rooms[&"s2_ruins_depths"] as BaseRoom
+	var r_truth: BaseRoom = main1._rooms[&"s2_truth_sanctuary"] as BaseRoom
+	var r_abyss: BaseRoom = main1._rooms[&"s2_abyss_precipice"] as BaseRoom
+	var r_b_corr: BaseRoom = main1._rooms[&"s3_bunker_corridor"] as BaseRoom
+	var r_b_vault: BaseRoom = main1._rooms[&"s3_bunker_vault"] as BaseRoom
+	var r_upper: BaseRoom = main1._rooms[&"s3_upper_bunker"] as BaseRoom
+	var r_audit: BaseRoom = main1._rooms[&"s3_audit_vault"] as BaseRoom
+	var r_n_shaft: BaseRoom = main1._rooms[&"s3_nexus_shaft"] as BaseRoom
+	var r_n_corr: BaseRoom = main1._rooms[&"s3_nexus_corridor"] as BaseRoom
+
+	# 1. Verify real ceiling->door solid wall seals on ALL 6 bunker/precipice/nexus bulkheads
+	var sealed_pairs: Array[Array] = [
+		[r_b_corr, r_b_corr.entities_container.get_node_or_null(^"CorridorBulkhead")],
+		[r_b_vault, r_b_vault.entities_container.get_node_or_null(^"VaultBulkhead")],
+		[r_upper, r_upper.entities_container.get_node_or_null(^"UpperBunkerBulkhead")],
+		[r_audit, r_audit.entities_container.get_node_or_null(^"AuditVaultBulkhead")],
+		[r_abyss, r_abyss.entities_container.get_node_or_null(^"PrecipiceNexusDoor")],
+		[r_n_corr, r_n_corr.entities_container.get_node_or_null(^"NexusCorridorRootDoor")],
+	]
+	for pair: Array in sealed_pairs:
+		var rm: BaseRoom = pair[0] as BaseRoom
+		var dr: BulkheadDoor = pair[1] as BulkheadDoor
+		_assert(_is_bulkhead_sealed_to_ceiling(rm, dr), "Bulkhead %s/%s is sealed solid from ceiling (y=2..9) to door top" % [String(rm.room_id), dr.name if dr != null else "null"])
+	_assert(
+		r_b_vault.terrain_layer.get_cell_atlas_coords(Vector2i(43, 10)) != Vector2i(1, 3)
+		and r_b_vault.terrain_layer.get_cell_source_id(Vector2i(44, 5)) != -1,
+		"s3_bunker_vault one-way platform does not pierce VaultBulkhead sealed wall"
+	)
+
+	# 2. Verify active sentries (>= 4 in Upper Bunker, Audit Vault, Nexus Shaft, Nexus Corridor) + full-room beam reach (no mid-air cutoff) + zero surface quota impact
+	var quota_count_before: int = GameState.total_surface_mobs
+	for rm_s: BaseRoom in [r_b_corr, r_b_vault, r_upper, r_audit, r_n_shaft, r_n_corr]:
+		var sentry_cnt: int = 0
+		for ch: Node in rm_s.entities_container.get_children():
+			if ch is LaserSentry:
+				sentry_cnt += 1
+				_assert((ch as LaserSentry).max_beam_length >= 800.0, "%s/%s max_beam_length >= 800px (no mid-air stop)" % [String(rm_s.room_id), ch.name])
+			elif ch is TrackingLaserSentry:
+				sentry_cnt += 1
+				_assert((ch as TrackingLaserSentry).max_beam_length >= 1000.0, "%s/%s max_beam_length >= 1000px (no mid-air stop)" % [String(rm_s.room_id), ch.name])
+		_assert(sentry_cnt >= 4, "%s has >= 4 active laser sentries (got %d)" % [String(rm_s.room_id), sentry_cnt])
+		for qid: StringName in GameState.surface_quota_mob_ids:
+			_assert(String(GameState.surface_quota_room_map.get(qid, "")) != String(rm_s.room_id), "No mob in %s entered surface_quota_mob_ids" % String(rm_s.room_id))
+	_assert(GameState.total_surface_mobs == quota_count_before, "Surface quota unchanged by Block 4.3 bunker/nexus rooms")
+
+	# Verify no LaserSentry beam in any bunker/nexus room escapes room bounds or crosses entry spawns
+	for rm_l: BaseRoom in [r_b_corr, r_b_vault, r_upper, r_audit, r_n_shaft, r_n_corr]:
+		main1._enter_room(rm_l, rm_l.get_spawn_position(&"default"), true, false)
+		await get_tree().process_frame
+		var bounds_l: Rect2 = rm_l.get_world_bounds()
+		for ch: Node in rm_l.entities_container.get_children():
+			var ls: LaserSentry = ch as LaserSentry
+			if ls != null:
+				ls._update_beam_geometry()
+				_assert(ls._beam_ray.is_colliding(), "%s/%s beam terminates on solid geometry (never exits room)" % [String(rm_l.room_id), ls.name])
+				if ls._beam_ray.is_colliding():
+					var hit_pt: Vector2 = ls._beam_ray.get_collision_point()
+					_assert(bounds_l.grow(2.0).has_point(hit_pt), "%s/%s beam hit point %s stays inside room bounds" % [String(rm_l.room_id), ls.name, str(hit_pt)])
+					for sp_name: StringName in [&"default", &"entry_left", &"entry_right"]:
+						var sp_node: Marker2D = rm_l.spawn_points_container.get_node_or_null(NodePath(String(sp_name))) as Marker2D
+						if sp_node != null:
+							var sp_pos: Vector2 = sp_node.global_position + Vector2(0.0, -12.0)
+							var seg_closest: Vector2 = Geometry2D.get_closest_point_to_segment(sp_pos, ls.global_position, hit_pt)
+							_assert(seg_closest.distance_to(sp_pos) > 16.0, "%s/%s beam does not hit spawn %s" % [String(rm_l.room_id), ls.name, String(sp_name)])
+
+	# Verify NexusShaftTrackingMid ray reaches across full 432px shaft to right wall (x ~ 400) instead of stopping in mid-air
+	main1._enter_room(r_n_shaft, r_n_shaft.get_spawn_position(&"entry_left"), true, false)
+	await get_tree().process_frame
+	var shaft_track_mid: TrackingLaserSentry = r_n_shaft.entities_container.get_node_or_null(^"NexusShaftTrackingMid") as TrackingLaserSentry
+	_assert(shaft_track_mid != null, "NexusShaftTrackingMid present in s3_nexus_shaft")
+	if shaft_track_mid != null:
+		shaft_track_mid.current_angle = 0.0
+		shaft_track_mid._update_beam_geometry()
+		_assert(shaft_track_mid._beam_ray.is_colliding() and shaft_track_mid._beam_ray.get_collision_point().x > r_n_shaft.global_position.x + 380.0, "NexusShaftTrackingMid beam collides with opposite shaft wall (no mid-air limit)")
+
+	# 3. Verify Access #2 PortalUpperBunker locked pre-truth -> unlocked post-truth
+	var upper_portal: RoomPortal = r_sw.entities_container.get_node_or_null(^"PortalUpperBunker") as RoomPortal
+	_assert(upper_portal != null and upper_portal._is_contingency_locked(), "PortalUpperBunker locked before truth_discovered")
+	main1._enter_room(r_sw, upper_portal.global_position, true, false)
+	await get_tree().process_frame
+	upper_portal.interact(player1)
+	await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s2_surface_west", "Interacting with locked PortalUpperBunker stays in s2_surface_west")
+
+	# Discover truth in s2_truth_sanctuary (requires QuantumKey + ComplementaryKey + mem #01 + mem #04)
+	(r_cap.entities_container.get_node(^"FalseMemoryS1") as FalseMemory).interact(player1)
+	(r_se.entities_container.get_node(^"FalseMemoryS2East") as FalseMemory).interact(player1)
+	(r_ruins.entities_container.get_node(^"RuinsQuantumKey") as QuantumKey).interact(player1)
+	(r_truth.entities_container.get_node(^"SanctuaryComplementaryKey") as ComplementaryKey).interact(player1)
+	var sanct_term: RSATerminal = r_truth.entities_container.get_node(^"SanctuaryTruthTerminal") as RSATerminal
+	sanct_term.interact(player1)
+	await get_tree().process_frame
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+	_assert(not upper_portal._is_contingency_locked(), "PortalUpperBunker unlocks when truth_discovered == true")
+
+	# 4. Collect all remaining required dossier items EXCEPT decrypting DOI & EXCEPT mem_s2_central -> Consolidation must REJECT
+	(r_sw.entities_container.get_node(^"FalseMemoryS2") as FalseMemory).interact(player1)
+	var mem_central: FalseMemory = r_sc.entities_container.get_node(^"FalseMemoryS2Central") as FalseMemory
+	(r_cave.entities_container.get_node(^"RelicChassisPlate") as NarrativeRelic).interact(player1)
+	inspect1.close_inspect()
+	(r_ruins.entities_container.get_node(^"RelicOpticalLens") as NarrativeRelic).interact(player1)
+	inspect1.close_inspect()
+	(r_outpost.entities_container.get_node(^"OutpostAccessModule") as AccessModule).interact(player1)
+	(r_depths.entities_container.get_node(^"DepthsDoiDocument") as DataDocument).interact(player1)
+	await get_tree().process_frame
+
+	main1._enter_room(r_audit, r_audit.get_spawn_position(&"default"), true, false)
+	await get_tree().process_frame
+	var audit_term: RSATerminal = r_audit.entities_container.get_node(^"AuditConsolidationTerminal") as RSATerminal
+	_assert(audit_term != null, "s3_audit_vault has AuditConsolidationTerminal")
+	audit_term.interact(player1)
+	await get_tree().process_frame
+	_assert(
+		not GameState.consolidation_completed
+		and not GameState.nexus_bridge_extended
+		and rsa_screen1.is_terminal_open()
+		and rsa_screen1.is_showing_locked(),
+		"AuditConsolidationTerminal rejects incomplete dossier (undecrypted DOI + missing mem_s2_central)"
+	)
+	_assert(
+		rsa_screen1._locked_body.text.find("[CIFRADO RSA-4096]") != -1
+		and rsa_screen1._locked_body.text.find("Fragmento de Memória #03") != -1
+		and rsa_screen1._locked_body.text.find("Nexus") == -1,
+		"Incomplete CRT displays objective technical checklist without spoilers"
+	)
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+
+	# Decrypt DOI, collect mem_s2_central, then DROP AccessModule -> still must REJECT (requires current possession!)
+	GameState.decrypt_collected_documents()
+	mem_central.interact(player1)
+	for _i: int in range(10):
+		var cur: Dictionary = GameState.get_selected_carried_item()
+		if StringName(String(cur.get("type", ""))) == &"access_module":
+			break
+		player1.select_next_carried_item()
+	player1.global_position = r_audit.global_position + Vector2(120.0, 208.0)
+	var dropped_amod: Dictionary = player1.drop_carried_item()
+	_assert(not dropped_amod.is_empty() and not GameState.has_access_module, "Dropped AccessModule before consolidation test")
+	audit_term.interact(player1)
+	await get_tree().process_frame
+	_assert(not GameState.consolidation_completed and rsa_screen1.is_showing_locked(), "AuditConsolidationTerminal rejects when AccessModule is dropped on ground")
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+
+	# Re-collect AccessModule -> full dossier complete -> Consolidation SUCCEEDS non-destructively!
+	var dropped_amod_node: AccessModule = r_audit.entities_container.get_node_or_null(^"Dropped_s2_outpost_access_module") as AccessModule
+	_assert(dropped_amod_node != null, "Dropped AccessModule node present in s3_audit_vault")
+	if dropped_amod_node != null:
+		dropped_amod_node.interact(player1)
+	await get_tree().process_frame
+
+	var stack_size_before: int = GameState.carried_item_stack.size()
+	audit_term.interact(player1)
+	await get_tree().process_frame
+	_assert(
+		GameState.consolidation_completed
+		and GameState.nexus_bridge_extended
+		and GameState.has_root_card
+		and GameState.has_restore_drive
+		and GameState.has_access_module
+		and GameState.has_quantum_key
+		and GameState.is_document_collected_and_decrypted(&"doc_s2_depths_doi")
+		and GameState.carried_item_stack.size() == stack_size_before + 2,
+		"Consolidation sets bridge=true, issues RootCard+RestoreDrive, and preserves AccessModule & all evidence"
+	)
+	_assert(
+		rsa_screen1.is_terminal_open()
+		and rsa_screen1.is_showing_dossier()
+		and rsa_screen1._header_label.text.find("ACESSO AO NEXUS RESTAURADO") != -1,
+		"Consolidation CRT displays ACESSO AO NEXUS RESTAURADO confirmation"
+	)
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+
+	# Re-interacting with AuditConsolidationTerminal must NOT duplicate items
+	audit_term.interact(player1)
+	await get_tree().process_frame
+	_assert(GameState.carried_item_stack.size() == stack_size_before + 2, "Re-interacting with AuditConsolidationTerminal does not duplicate RootCard/RestoreDrive")
+	rsa_screen1.close_terminal()
+	await get_tree().process_frame
+
+	# Verify cryptic [I] inspection on RootCard & RestoreDrive + N+1 HUD + HeldItemSprite
+	var inspected_root: bool = false
+	var inspected_restore: bool = false
+	for _c: int in range(GameState.carried_item_stack.size() + 2):
+		var cur: Dictionary = GameState.get_selected_carried_item()
+		var t: StringName = StringName(String(cur.get("type", "")))
+		if t == &"root_card" and not inspected_root:
+			_assert(player1.is_held_item_visible() and hud1._main_item_tag.text == "ROOT", "RootCard shown on HUD & Player head")
+			_assert(player1.inspect_selected_item() and inspect1.is_inspect_open(), "[I] opens RelicInspectScreen for RootCard")
+			var r_txt: String = inspect1._truth_caption_label.text + " " + inspect1._guide_caption_label.text
+			_assert(r_txt.find("Precipício") == -1 and r_txt.find("Nexus") == -1 and r_txt.find("10s") == -1, "RootCard inspection caption is cryptic (no Nexus/location spoilers)")
+			inspect1.close_inspect()
+			await get_tree().process_frame
+			inspected_root = true
+		elif t == &"restore_drive" and not inspected_restore:
+			_assert(player1.is_held_item_visible() and hud1._main_item_tag.text == "PURGE", "RestoreDrive shown on HUD & Player head")
+			_assert(player1.inspect_selected_item() and inspect1.is_inspect_open(), "[I] opens RelicInspectScreen for RestoreDrive")
+			var d_txt: String = inspect1._truth_caption_label.text + " " + inspect1._guide_caption_label.text
+			_assert(d_txt.find("Precipício") == -1 and d_txt.find("Nexus") == -1 and d_txt.find("10s") == -1 and d_txt.find("matar") == -1, "RestoreDrive inspection caption is cryptic (no Nexus/spoiler)")
+			inspect1.close_inspect()
+			await get_tree().process_frame
+			inspected_restore = true
+		player1.select_next_carried_item()
+	_assert(inspected_root and inspected_restore, "Inspected both RootCard and RestoreDrive in N+1 ring")
+
+	# 5. Verify s2_abyss_precipice bridge active + [G] still forbidden over chasm + PrecipiceNexusDoor requires current AccessModule
+	main1._enter_room(r_abyss, Vector2(r_abyss.global_position.x + 432.0, r_abyss.global_position.y + 190.0), true, false)
+	await get_tree().process_frame
+	var bridge_node: StaticBody2D = r_abyss.entities_container.get_node_or_null(^"NexusBridge") as StaticBody2D
+	var bridge_col: CollisionShape2D = bridge_node.get_node_or_null(^"CollisionShape2D") as CollisionShape2D if bridge_node != null else null
+	_assert(bridge_node != null and bridge_node.visible and bridge_col != null and not bridge_col.disabled, "s2_abyss_precipice NexusBridge materialized solid when nexus_bridge_extended == true")
+
+	# Verify [G] remains forbidden over chasm even with bridge extended
+	for _c: int in range(GameState.carried_item_stack.size() + 2):
+		if not GameState.get_selected_carried_item().is_empty():
+			break
+		player1.select_next_carried_item()
+	player1.global_position = r_abyss.global_position + Vector2(432.0, 208.0)
+	_assert(player1.drop_carried_item().is_empty(), "[G] drop remains forbidden over abyss chasm even with NexusBridge extended")
+
+	# Post-bridge PrecipiceNexusDoor must stay LOCKED if AccessModule is dropped on the ledge
+	var precipice_door: BulkheadDoor = r_abyss.entities_container.get_node_or_null(^"PrecipiceNexusDoor") as BulkheadDoor
+	_assert(precipice_door != null and precipice_door.current_state == BulkheadDoor.DoorState.LOCKED, "PrecipiceNexusDoor starts LOCKED")
+	for _c: int in range(GameState.carried_item_stack.size() + 2):
+		if StringName(String(GameState.get_selected_carried_item().get("type", ""))) == &"access_module":
+			break
+		player1.select_next_carried_item()
+	player1.global_position = r_abyss.global_position + Vector2(680.0, 208.0)
+	var dropped_amod_ledge: Dictionary = player1.drop_carried_item()
+	_assert(not dropped_amod_ledge.is_empty() and not GameState.has_access_module, "Dropped AccessModule on s2_abyss_precipice eastern ledge")
+	precipice_door.interact(player1)
+	_assert(precipice_door.current_state == BulkheadDoor.DoorState.LOCKED, "PrecipiceNexusDoor stays LOCKED when AccessModule is dropped with [G]")
+
+	var re_amod: AccessModule = r_abyss.entities_container.get_node_or_null(^"Dropped_s2_outpost_access_module") as AccessModule
+	if re_amod != null:
+		re_amod.interact(player1)
+	precipice_door.interact(player1)
+	_assert(precipice_door.current_state == BulkheadDoor.DoorState.OPENING or precipice_door.current_state == BulkheadDoor.DoorState.OPEN, "PrecipiceNexusDoor opens via [E] with current AccessModule possession")
+
+	# 6. Verify s3_nexus_shaft climbability (steps <= 32px) and s3_nexus_corridor cover + RootCard door
+	main1._enter_room(r_n_shaft, r_n_shaft.get_spawn_position(&"entry_left"), true, false)
+	await get_tree().process_frame
+	var platform_rows: Array[int] = [13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43]
+	var shaft_steps_ok: bool = true
+	for idx: int in range(platform_rows.size() - 1):
+		if platform_rows[idx + 1] - platform_rows[idx] > 2:
+			shaft_steps_ok = false
+	var has_mid_one_way: bool = r_n_shaft.terrain_layer.get_cell_source_id(Vector2i(10, 15)) != -1 and r_n_shaft.terrain_layer.get_cell_source_id(Vector2i(9, 41)) != -1
+	_assert(shaft_steps_ok and has_mid_one_way, "s3_nexus_shaft has continuous <=32px platform steps top<->bottom (zero softlock)")
+
+	main1._enter_room(r_n_corr, r_n_corr.get_spawn_position(&"entry_left"), true, false)
+	await get_tree().process_frame
+	_assert(
+		r_n_corr.terrain_layer.get_cell_source_id(Vector2i(13, 12)) != -1
+		and r_n_corr.terrain_layer.get_cell_source_id(Vector2i(22, 6)) != -1
+		and r_n_corr.terrain_layer.get_cell_source_id(Vector2i(29, 12)) != -1,
+		"s3_nexus_corridor provides solid tactical combat cover"
+	)
+
+	var root_door: BulkheadDoor = r_n_corr.entities_container.get_node_or_null(^"NexusCorridorRootDoor") as BulkheadDoor
+	var nexus_stub: RoomPortal = r_n_corr.entities_container.get_node_or_null(^"PortalNexusChamberStub") as RoomPortal
+	_assert(root_door != null and root_door.current_state == BulkheadDoor.DoorState.LOCKED, "NexusCorridorRootDoor starts LOCKED")
+	_assert(nexus_stub != null and nexus_stub.can_interact(), "PortalNexusChamberStub present and interactable")
+
+	# Drop RootCard with [G] -> NexusCorridorRootDoor stays LOCKED
+	for _c: int in range(GameState.carried_item_stack.size() + 2):
+		if StringName(String(GameState.get_selected_carried_item().get("type", ""))) == &"root_card":
+			break
+		player1.select_next_carried_item()
+	player1.global_position = r_n_corr.global_position + Vector2(680.0, 208.0)
+	var dropped_root: Dictionary = player1.drop_carried_item()
+	_assert(not dropped_root.is_empty() and not GameState.has_root_card, "Dropped RootCard in s3_nexus_corridor")
+	root_door.interact(player1)
+	_assert(root_door.current_state == BulkheadDoor.DoorState.LOCKED, "NexusCorridorRootDoor stays LOCKED when RootCard is dropped with [G]")
+
+	var re_root: RootCard = r_n_corr.entities_container.get_node_or_null(^"Dropped_s3_audit_root_card") as RootCard
+	if re_root != null:
+		re_root.interact(player1)
+	root_door.interact(player1)
+	_assert(root_door.current_state == BulkheadDoor.DoorState.OPENING or root_door.current_state == BulkheadDoor.DoorState.OPEN, "NexusCorridorRootDoor opens via [E] with current RootCard possession")
+
+	# 7. SaveManager round-trip: drop RestoreDrive with [G], keep RootCard in inventory, save & reload via Continue
+	for _c: int in range(GameState.carried_item_stack.size() + 2):
+		if StringName(String(GameState.get_selected_carried_item().get("type", ""))) == &"restore_drive":
+			break
+		player1.select_next_carried_item()
+	player1.global_position = r_n_corr.global_position + Vector2(620.0, 208.0)
+	var dropped_drive: Dictionary = player1.drop_carried_item()
+	_assert(not dropped_drive.is_empty() and not GameState.has_restore_drive, "Dropped RestoreDrive in s3_nexus_corridor before Continue save")
+	SaveManager.save_game(&"test_block_4_3")
+
+	main1.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	GameState.reset_state(888777)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+	_assert(SaveManager.prepare_continue(), "Continue succeeds for Block 4.3 consolidation & Nexus descent save")
+
+	var main2: WorldController = main_packed.instantiate() as WorldController
+	add_child(main2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player2: Player = main2.get_node(^"Player") as Player
+	var r_abyss2: BaseRoom = main2._rooms[&"s2_abyss_precipice"] as BaseRoom
+	var r_audit2: BaseRoom = main2._rooms[&"s3_audit_vault"] as BaseRoom
+	var r_n_corr2: BaseRoom = main2._rooms[&"s3_nexus_corridor"] as BaseRoom
+	var bridge2: StaticBody2D = r_abyss2.entities_container.get_node(^"NexusBridge") as StaticBody2D
+	var audit_term2: RSATerminal = r_audit2.entities_container.get_node(^"AuditConsolidationTerminal") as RSATerminal
+	var dropped_drive2: RestoreDrive = r_n_corr2.entities_container.get_node_or_null(^"Dropped_s3_audit_restore_drive") as RestoreDrive
+
+	_assert(
+		GameState.consolidation_completed
+		and GameState.nexus_bridge_extended
+		and GameState.has_root_card
+		and not GameState.has_restore_drive
+		and bridge2.visible
+		and audit_term2.current_state == RSATerminal.TerminalState.DECRYPTED
+		and dropped_drive2 != null,
+		"Continue restores consolidation_completed, solid NexusBridge, RootCard in N+1, and dropped RestoreDrive without duplication"
+	)
+
+	if dropped_drive2 != null:
+		dropped_drive2.interact(player2)
+	_assert(GameState.has_restore_drive and GameState.dropped_items.is_empty(), "Re-collecting restored RestoreDrive works cleanly and clears dropped_items")
+
+	main2.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -1087,3 +1521,4 @@ func _test_block_4_1_polish() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+

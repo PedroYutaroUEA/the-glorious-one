@@ -14,6 +14,7 @@ const PRIMARY_DOI: String = "10.48550/arXiv.2026.ALPHA5-MEOWL"
 @onready var _header_label: Label = $Root/PanelRoot/HeaderLabel
 @onready var _status_label: Label = $Root/PanelRoot/StatusLabel
 @onready var _locked_container: Control = $Root/PanelRoot/LockedContainer
+@onready var _locked_title: Label = $Root/PanelRoot/LockedContainer/LockedTitle
 @onready var _locked_body: Label = $Root/PanelRoot/LockedContainer/LockedBody
 @onready var _decrypt_container: Control = $Root/PanelRoot/DecryptContainer
 @onready var _decrypt_log: Label = $Root/PanelRoot/DecryptContainer/DecryptLog
@@ -113,6 +114,24 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 	get_tree().paused = true
 	get_viewport().gui_release_focus()
 
+	if state == &"sanctuary_locked":
+		_active_terminal_mode = &"sanctuary_locked"
+		_is_decrypted_view = false
+		_is_decrypting_anim = false
+		_header_label.text = "ARQUIVO SUBMERSO // ACESSO RESTRITO"
+		_status_label.text = "SINAL GUIA_OS: 0%  |  AUTENTICAÇÃO: PENDENTE"
+		_status_label.add_theme_color_override(&"font_color", COL_ALERT)
+		_locked_title.text = "[ ! ] ARQUIVO PROTEGIDO — CREDENCIAIS PENDENTES"
+		_locked_title.add_theme_color_override(&"font_color", COL_ALERT)
+		_locked_container.visible = true
+		_decrypt_container.visible = false
+		_dossier_container.visible = false
+		_locked_body.text = _build_sanctuary_checklist_text()
+		_footer_alert.text = "STATUS: BLOQUEADO — REÚNA AS CHAVES QUÂNTICAS E OS FRAGMENTOS EXIGIDOS."
+		_close_button.text = "[ESC / E] FECHAR TERMINAL"
+		terminal_opened.emit(false)
+		return
+
 	if state == &"sanctuary_truth":
 		_active_terminal_mode = &"sanctuary_truth"
 		_is_decrypted_view = true
@@ -121,6 +140,50 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 		_status_label.add_theme_color_override(&"font_color", COL_TEXT_GREEN)
 		_populate_dossier_content()
 		_finish_decrypt_animation()
+		terminal_opened.emit(true)
+		return
+
+	if state == &"consolidation_incomplete":
+		_active_terminal_mode = &"consolidation_incomplete"
+		_is_decrypted_view = false
+		_is_decrypting_anim = false
+		_header_label.text = "TERMINAL DE CONSOLIDAÇÃO // AUDITORIA DE PROVAS"
+		_status_label.text = "DOSSIÊ: INCOMPLETO"
+		_status_label.add_theme_color_override(&"font_color", COL_ALERT)
+		_locked_title.text = "[ ! ] AUDITORIA INCOMPLETA — EVIDÊNCIAS PENDENTES"
+		_locked_title.add_theme_color_override(&"font_color", COL_ALERT)
+		_locked_container.visible = true
+		_decrypt_container.visible = false
+		_dossier_container.visible = false
+		_locked_body.text = _build_consolidation_checklist_text()
+		_footer_alert.text = "STATUS: BLOQUEADO — REÚNA E DECRIPTE TODOS OS REGISTROS EXIGIDOS."
+		_close_button.text = "[ESC / E] FECHAR TERMINAL"
+		terminal_opened.emit(false)
+		return
+
+	if state == &"consolidation_complete":
+		_active_terminal_mode = &"consolidation_complete"
+		_is_decrypted_view = true
+		_is_decrypting_anim = false
+		_header_label.text = "TERMINAL DE CONSOLIDAÇÃO // ACESSO AO NEXUS RESTAURADO"
+		_status_label.text = "STATUS: CONSOLIDADO"
+		_status_label.add_theme_color_override(&"font_color", COL_TEXT_GREEN)
+		_locked_title.text = "[ OK ] VIOLAÇÃO DE NÍVEL RAIZ AUTENTICADA"
+		_locked_title.add_theme_color_override(&"font_color", COL_TEXT_GREEN)
+		_locked_container.visible = true
+		_decrypt_container.visible = false
+		_dossier_container.visible = false
+		_locked_body.text = (
+			"AUDITORIA DE PROVAS CONCLUÍDA — ASSINATURA VERIFICADA.\n\n"
+			+ "> ACESSO AO NEXUS RESTAURADO NA MALHA DO SETOR.\n"
+			+ "> TRAVESSIA RETRÁTIL REMOTA ATIVADA NO PERÍMETRO LESTE.\n"
+			+ "> MÍDIAS EMITIDAS NO INVENTÁRIO:\n"
+			+ "  • CREDENCIAL NÍVEL-0 // NX-ROOT (Cartão de Acesso Root)\n"
+			+ "  • MÓDULO DE REVERSÃO // PURGE.IMG (Pendrive de Restauração)\n\n"
+			+ "NOTA DE AUDITORIA: Suas credenciais originais permanecem ativas no inventário."
+		)
+		_footer_alert.text = "CONSOLIDAÇÃO REGISTRADA — CREDENCIAIS NX-ROOT E PURGE.IMG EMITIDAS."
+		_close_button.text = "[ESC / E] FECHAR TERMINAL"
 		terminal_opened.emit(true)
 		return
 
@@ -136,6 +199,8 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 		_header_label.text = "ESTAÇÃO RSA-4096 // ACESSO RESTRITO"
 		_status_label.text = "CHAVE QUÂNTICA: %s  |  MÍDIA DOI: %s" % [key_tag, doc_tag]
 		_status_label.add_theme_color_override(&"font_color", COL_ALERT)
+		_locked_title.text = "[ ! ] ACESSO NEGADO — CRIPTOGRAFIA RSA-4096"
+		_locked_title.add_theme_color_override(&"font_color", COL_ALERT)
 		_locked_container.visible = true
 		_decrypt_container.visible = false
 		_dossier_container.visible = false
@@ -197,6 +262,38 @@ func _finish_decrypt_animation() -> void:
 	else:
 		_footer_alert.text = "MÍDIA DECRIPTADA E VERIFICADA EM MEMÓRIA LOCAL."
 	_close_button.text = "[ESC / E] FECHAR TERMINAL"
+
+
+func _build_sanctuary_checklist_text() -> String:
+	var eval: Dictionary = GameState.evaluate_sanctuary_requirements()
+	var lines: PackedStringArray = PackedStringArray([
+		"AUTENTICAÇÃO DO ARQUIVO SUBMERSO (POSSE ATUAL NO INVENTÁRIO):",
+	])
+	var items: Array = eval.get("items", []) as Array
+	for item_var: Variant in items:
+		if typeof(item_var) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_var as Dictionary
+		var tag: String = String(item.get("status_tag", "[AUSENTE]"))
+		var label: String = String(item.get("label", ""))
+		lines.append("  • %s %s" % [tag, label])
+	return "\n".join(lines)
+
+
+func _build_consolidation_checklist_text() -> String:
+	var eval: Dictionary = GameState.evaluate_consolidation_requirements()
+	var lines: PackedStringArray = PackedStringArray([
+		"CHECKLIST TÉCNICO DE AUDITORIA (POSSE ATUAL NO INVENTÁRIO):",
+	])
+	var items: Array = eval.get("items", []) as Array
+	for item_var: Variant in items:
+		if typeof(item_var) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_var as Dictionary
+		var tag: String = String(item.get("status_tag", "[AUSENTE]"))
+		var label: String = String(item.get("label", ""))
+		lines.append("  • %s %s" % [tag, label])
+	return "\n".join(lines)
 
 
 func _populate_dossier_content() -> void:

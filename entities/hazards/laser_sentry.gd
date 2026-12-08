@@ -15,7 +15,7 @@ signal state_changed(new_state: State)
 @export var fire_duration: float = 1.0
 @export var disabled_duration: float = 3.0
 @export var phase_offset_sec: float = 0.0
-@export var max_beam_length: float = 260.0
+@export var max_beam_length: float = 1000.0
 @export var beam_damage: float = 35.0
 @export var beam_direction: Vector2 = Vector2.DOWN
 

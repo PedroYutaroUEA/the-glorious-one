@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/collectibles/root_card.gd" id="1_root_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/collectibles/root_card_frames.tres" id="2_root_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_root"]
+size = Vector2(18, 18)
+
+[node name="RootCard" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_root_script")
+prompt_label = "Coletar Cartão de Acesso Root"
+prompt_offset = Vector2(0, -14)
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_root_frames")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_root")

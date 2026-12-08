@@ -27,7 +27,7 @@ const MUZZLE_OFFSET_PX: float = 12.0
 @export var disabled_duration: float = 3.0
 @export var turn_speed_idle: float = 2.6
 @export var turn_speed_aim: float = 1.8
-@export var max_beam_length: float = 280.0
+@export var max_beam_length: float = 1200.0
 @export var beam_damage: float = 35.0
 @export var fov_margin_px: float = 12.0
 
