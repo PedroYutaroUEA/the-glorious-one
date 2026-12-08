@@ -33,6 +33,7 @@ const ROOM_DISPLAY_NAMES: Dictionary = {
 
 
 func _ready() -> void:
+	LoadingScreen.hide_loading()
 	get_tree().paused = false
 	get_viewport().gui_release_focus()
 	TimeManager.pause_cycle()
@@ -115,9 +116,7 @@ func _on_continue_pressed() -> void:
 	if not SaveManager.prepare_continue():
 		refresh_save_state()
 		return
-	get_viewport().gui_release_focus()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(MAIN_GAME_SCENE_PATH)
+	LoadingScreen.transition_to_scene(MAIN_GAME_SCENE_PATH, "CARREGANDO REGISTRO...", "RESTAURANDO SETORES E ENTIDADES")
 
 
 func _on_new_game_pressed() -> void:
@@ -140,9 +139,7 @@ func _on_cancel_new_game_pressed() -> void:
 
 func _start_fresh_game(delete_existing_save: bool) -> void:
 	SaveManager.prepare_new_game(delete_existing_save)
-	get_viewport().gui_release_focus()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(MAIN_GAME_SCENE_PATH)
+	LoadingScreen.transition_to_scene(MAIN_GAME_SCENE_PATH, "INICIANDO NOVO CICLO...", "GERANDO SETORES DE ALPHA-5")
 
 
 func _on_settings_pressed() -> void:
@@ -159,4 +156,4 @@ func _on_settings_closed() -> void:
 
 
 func _on_quit_pressed() -> void:
-	get_tree().quit()
+	LoadingScreen.quit_game()

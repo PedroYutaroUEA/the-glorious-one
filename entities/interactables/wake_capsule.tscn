@@ -14,7 +14,6 @@ prompt_label = "Inspecionar Cápsula"
 prompt_offset = Vector2(0, -52)
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
-z_index = -1
 sprite_frames = ExtResource("2_capsule_frames")
 animation = &"open"
 offset = Vector2(0, -24)

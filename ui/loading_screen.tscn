@@ -1,0 +1,69 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://ui/loading_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/box_normal.png" id="2_box"]
+
+[node name="LoadingScreen" type="CanvasLayer"]
+layer = 40
+visible = false
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.0313726, 0.0470588, 0.0705882, 0.96)
+
+[node name="CenterPanel" type="Control" parent="Root"]
+offset_left = 370.0
+offset_top = 282.0
+offset_right = 910.0
+offset_bottom = 438.0
+mouse_filter = 0
+
+[node name="BoxBg" type="NinePatchRect" parent="Root/CenterPanel"]
+texture_filter = 1
+offset_right = 180.0
+offset_bottom = 52.0
+scale = Vector2(3, 3)
+mouse_filter = 0
+texture = ExtResource("2_box")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="StatusLabel" type="Label" parent="Root/CenterPanel"]
+offset_left = 24.0
+offset_top = 42.0
+offset_right = 516.0
+offset_bottom = 78.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "CARREGANDO..."
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SubLabel" type="Label" parent="Root/CenterPanel"]
+offset_left = 24.0
+offset_top = 88.0
+offset_right = 516.0
+offset_bottom = 118.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.654902, 0.858824, 0.921569, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "SINCRONIZANDO SETORES DE ALPHA-5"
+horizontal_alignment = 1
+vertical_alignment = 1

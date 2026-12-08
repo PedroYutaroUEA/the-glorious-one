@@ -60,7 +60,14 @@ func open_relic(relic_id: StringName, relic_data: Dictionary) -> void:
 
 	var art_path: String = String(relic_data.get("art_path", ""))
 	if not art_path.is_empty() and ResourceLoader.exists(art_path):
-		_art_rect.texture = load(art_path) as Texture2D
+		var base_tex: Texture2D = load(art_path) as Texture2D
+		if base_tex != null and relic_data.has("art_region"):
+			var atlas: AtlasTexture = AtlasTexture.new()
+			atlas.atlas = base_tex
+			atlas.region = relic_data["art_region"] as Rect2
+			_art_rect.texture = atlas
+		else:
+			_art_rect.texture = base_tex
 	else:
 		_art_rect.texture = null
 

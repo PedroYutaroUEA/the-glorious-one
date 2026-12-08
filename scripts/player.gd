@@ -148,10 +148,12 @@ func _physics_process(delta: float) -> void:
 			_held_item_sprite.visible = false
 		return
 
+	var prev_x: float = global_position.x
 	_update_timers(delta)
 	_handle_movement(delta)
 	_handle_jump()
 	move_and_slide()
+	_update_stamina(delta, global_position.x - prev_x)
 
 	_handle_pulse(delta)
 	_handle_hazards_and_integrity(delta)
@@ -207,7 +209,7 @@ func is_pulse_regen_locked() -> bool:
 func drop_carried_item() -> Dictionary:
 	if _is_dead or _transition_frozen:
 		return {}
-	if GameState.current_room_id == &"" or not GameState.can_drop_any_item():
+	if GameState.current_room_id == &"" or GameState.get_selected_carried_item().is_empty():
 		return {}
 	var drop_pos: Vector2 = global_position + Vector2(0.0, -12.0)
 	return GameState.drop_selected_item(GameState.current_room_id, drop_pos)
@@ -383,20 +385,7 @@ func _handle_movement(delta: float) -> void:
 		_sprite.flip_h = true
 
 	var wants_sprint: bool = Input.is_action_pressed(&"sprint") and not is_zero_approx(input_axis)
-	var is_sprinting: bool = false
-	if wants_sprint and not _stamina_exhausted and stamina > 0.0:
-		is_sprinting = true
-		_set_stamina(stamina - stamina_drain_rate * delta)
-		_stamina_regen_timer = stamina_regen_delay
-		if stamina <= 0.0:
-			_stamina_exhausted = true
-	else:
-		if _stamina_regen_timer > 0.0:
-			_stamina_regen_timer = maxf(_stamina_regen_timer - delta, 0.0)
-		elif stamina < max_stamina:
-			_set_stamina(stamina + stamina_regen_rate * delta)
-			if _stamina_exhausted and stamina >= min_stamina_to_sprint:
-				_stamina_exhausted = false
+	var is_sprinting: bool = wants_sprint and not _stamina_exhausted and stamina > 0.0
 	_is_sprinting_active = is_sprinting
 
 	var in_water: bool = is_in_water()
@@ -421,6 +410,24 @@ func _handle_movement(delta: float) -> void:
 		velocity.y += active_gravity * delta
 		var terminal_vy: float = max_water_fall_speed if in_water else max_fall_speed
 		velocity.y = minf(velocity.y, terminal_vy)
+
+
+func _update_stamina(delta: float, horizontal_displacement: float) -> void:
+	var moved_horizontally: bool = absf(horizontal_displacement) > 0.05
+	if _is_sprinting_active and moved_horizontally:
+		_set_stamina(stamina - stamina_drain_rate * delta)
+		_stamina_regen_timer = stamina_regen_delay
+		if stamina <= 0.0:
+			_stamina_exhausted = true
+	else:
+		if not moved_horizontally:
+			_is_sprinting_active = false
+		if _stamina_regen_timer > 0.0:
+			_stamina_regen_timer = maxf(_stamina_regen_timer - delta, 0.0)
+		elif stamina < max_stamina:
+			_set_stamina(stamina + stamina_regen_rate * delta)
+			if _stamina_exhausted and stamina >= min_stamina_to_sprint:
+				_stamina_exhausted = false
 
 
 func _handle_jump() -> void:

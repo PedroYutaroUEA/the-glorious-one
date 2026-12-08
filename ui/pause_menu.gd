@@ -57,6 +57,8 @@ func bind_modal_blockers(
 
 
 func is_escape_blocked() -> bool:
+	if LoadingScreen.is_loading():
+		return true
 	if _relic_inspect != null and is_instance_valid(_relic_inspect) and _relic_inspect.is_inspect_open():
 		return true
 	if _rsa_screen != null and is_instance_valid(_rsa_screen) and _rsa_screen.is_terminal_open():
@@ -168,10 +170,8 @@ func _on_main_menu_pressed() -> void:
 	get_tree().paused = false
 	TimeManager.pause_cycle()
 	return_to_menu_requested.emit()
-	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
+	LoadingScreen.transition_to_scene(MAIN_MENU_SCENE_PATH, "VOLTANDO AO MENU...", "SALVANDO ESTADO ATUAL")
 
 
 func _on_quit_pressed() -> void:
-	get_viewport().gui_release_focus()
-	get_tree().paused = false
-	get_tree().quit()
+	LoadingScreen.quit_game()

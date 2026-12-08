@@ -166,6 +166,8 @@ func _ready() -> void:
 			_guide_director.set_suppress_room_events(false)
 		SaveManager.set_suppress_autosave(false)
 
+	LoadingScreen.call_deferred(&"hide_loading")
+
 
 func _exit_tree() -> void:
 	if (
