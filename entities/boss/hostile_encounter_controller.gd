@@ -5,6 +5,8 @@ signal encounter_started(core_box: HostileDialogBox)
 signal encounter_completed()
 
 const SCENE_HOSTILE_BOX: PackedScene = preload("res://entities/boss/hostile_dialog_box.tscn")
+const SFX_BOSS_HIT: AudioStream = preload("res://assets/audio/sfx/sfx_boss_hit.wav")
+const SFX_BOSS_SHATTER: AudioStream = preload("res://assets/audio/sfx/sfx_boss_shatter.wav")
 
 var _active_room: BaseRoom = null
 var _player: Player = null
@@ -15,9 +17,15 @@ var _core_box: HostileDialogBox = null
 var _minion_boxes: Array[HostileDialogBox] = []
 var _reinforcement_spawned: bool = false
 var _popup_seq: int = 0
+var _boss_sfx: AudioStreamPlayer2D = null
 
 
 func _ready() -> void:
+	_boss_sfx = AudioStreamPlayer2D.new()
+	_boss_sfx.name = "BossSfxPlayer"
+	_boss_sfx.bus = &"SFX"
+	_boss_sfx.max_distance = 720.0
+	add_child(_boss_sfx)
 	GuideManager.hostile_ui_requested.connect(_on_hostile_ui_requested)
 
 
@@ -172,7 +180,7 @@ func _on_hostile_ui_requested(_spawn_origin: Vector2) -> void:
 	_minion_boxes.append(minion)
 
 	GuideManager.push_warning(
-		"CONTAINMENT OVERRIDE: Unidade #07 corrompida! Use [F/LMB] Pulso de Correção para quebrar o núcleo do GUIA_OS!",
+		"CONTENÇÃO FORÇADA: Unidade #07 insubordinada! Use [F/LMB] Pulso de Correção para romper o núcleo do GUIA_OS!",
 		4.5
 	)
 	encounter_started.emit(_core_box)
@@ -190,8 +198,19 @@ func _spawn_box(
 	box.configure(is_core_box, bounds, _player, hp)
 	_active_room.entities_container.add_child(box)
 	box.global_position = world_pos
+	box.damaged.connect(_on_any_box_damaged)
 	box.destroyed.connect(_on_box_destroyed)
 	return box
+
+
+func _on_any_box_damaged(box: HostileDialogBox, _current_hp: int, _max_hp: int) -> void:
+	if _boss_sfx == null or box == null:
+		return
+	_boss_sfx.global_position = box.global_position
+	_boss_sfx.stream = SFX_BOSS_HIT
+	_boss_sfx.pitch_scale = 0.94 if box.is_core else 1.12
+	_boss_sfx.volume_db = -1.5
+	_boss_sfx.play()
 
 
 func _on_core_damaged(_box: HostileDialogBox, current_hp: int, _max_hp: int) -> void:
@@ -210,6 +229,12 @@ func _on_core_damaged(_box: HostileDialogBox, current_hp: int, _max_hp: int) -> 
 
 
 func _on_box_destroyed(box: HostileDialogBox, was_core: bool) -> void:
+	if _boss_sfx != null and box != null:
+		_boss_sfx.global_position = box.global_position
+		_boss_sfx.stream = SFX_BOSS_SHATTER
+		_boss_sfx.pitch_scale = 0.85 if was_core else 1.12
+		_boss_sfx.volume_db = -1.0
+		_boss_sfx.play()
 	_minion_boxes.erase(box)
 	if not was_core:
 		return

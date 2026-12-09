@@ -10,6 +10,10 @@ enum State {
 
 signal state_changed(new_state: State)
 
+const SFX_LASER_CHARGE: AudioStream = preload("res://assets/audio/sfx/sfx_laser_charge.wav")
+const SFX_LASER_FIRE: AudioStream = preload("res://assets/audio/sfx/sfx_laser_fire.wav")
+const SFX_LASER_DISABLE: AudioStream = preload("res://assets/audio/sfx/sfx_laser_disable.wav")
+
 @export var idle_duration: float = 1.5
 @export var aim_duration: float = 0.8
 @export var fire_duration: float = 1.0
@@ -32,6 +36,8 @@ var current_state: State = State.IDLE
 var _state_timer: float = 0.0
 var _muzzle_origin: Vector2 = Vector2(0.0, 6.0)
 var _permanently_disabled: bool = false
+var _sentry_sfx: AudioStreamPlayer2D = null
+var _suppress_state_sfx: bool = false
 
 
 func _ready() -> void:
@@ -50,9 +56,12 @@ func _ready() -> void:
 	_beam_ray.position = _muzzle_origin
 	_beam_ray.target_position = beam_direction * max_beam_length
 
+	_setup_audio_player()
+	_suppress_state_sfx = true
 	_enter_state(State.IDLE)
 	if phase_offset_sec > 0.0:
 		_advance_cycle_offset(phase_offset_sec)
+	_suppress_state_sfx = false
 
 
 func _physics_process(delta: float) -> void:
@@ -73,6 +82,7 @@ func _physics_process(delta: float) -> void:
 func receive_correction_pulse(_origin: Vector2) -> void:
 	if _permanently_disabled:
 		return
+	_play_sentry_sfx(SFX_LASER_DISABLE, -2.5)
 	_enter_state(State.DISABLED)
 
 
@@ -114,7 +124,9 @@ func restore_state(state: Dictionary) -> void:
 	_permanently_disabled = false
 	var raw_state: int = int(state.get("state", State.IDLE))
 	var clamped_state: State = clampi(raw_state, State.IDLE, State.DISABLED) as State
+	_suppress_state_sfx = true
 	_enter_state(clamped_state)
+	_suppress_state_sfx = false
 	var max_dur: float = _get_duration_for_state(clamped_state)
 	_state_timer = clampf(float(state.get("state_timer", max_dur)), 0.01, maxf(max_dur, 0.01))
 
@@ -176,6 +188,8 @@ func _enter_state(new_state: State) -> void:
 			_beam_hitbox.set_deferred(&"monitoring", false)
 			_beam_shape.set_deferred(&"disabled", true)
 			_update_beam_geometry()
+			if not _suppress_state_sfx and _is_audible_in_view():
+				_play_sentry_sfx(SFX_LASER_CHARGE, -5.5)
 		State.FIRE:
 			_state_timer = fire_duration
 			_body_sprite.play(&"fire")
@@ -185,6 +199,8 @@ func _enter_state(new_state: State) -> void:
 			_beam_shape.disabled = false
 			_beam_hitbox.monitoring = true
 			_update_beam_geometry()
+			if not _suppress_state_sfx and _is_audible_in_view():
+				_play_sentry_sfx(SFX_LASER_FIRE, -4.0)
 		State.DISABLED:
 			_state_timer = disabled_duration
 			_body_sprite.play(&"disabled")
@@ -234,3 +250,39 @@ func _apply_beam_damage() -> void:
 	for body: Node2D in _beam_hitbox.get_overlapping_bodies():
 		if body.has_method(&"apply_instant_damage"):
 			body.call(&"apply_instant_damage", beam_damage, &"laser")
+
+
+func _setup_audio_player() -> void:
+	_sentry_sfx = AudioStreamPlayer2D.new()
+	_sentry_sfx.name = "SentrySfxPlayer"
+	_sentry_sfx.bus = &"SFX"
+	_sentry_sfx.max_distance = 480.0
+	_sentry_sfx.attenuation = 1.6
+	add_child(_sentry_sfx)
+
+
+func _is_audible_in_view() -> bool:
+	if not is_inside_tree():
+		return false
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return false
+	var active_cam: Camera2D = vp.get_camera_2d()
+	if active_cam == null:
+		return false
+	var vp_size: Vector2 = get_viewport_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return false
+	var safe_zoom: Vector2 = Vector2(maxf(active_cam.zoom.x, 0.01), maxf(active_cam.zoom.y, 0.01))
+	var half_view: Vector2 = (vp_size * 0.5) / safe_zoom
+	var cam_center: Vector2 = active_cam.get_screen_center_position()
+	var view_rect: Rect2 = Rect2(cam_center - half_view - Vector2(48.0, 48.0), half_view * 2.0 + Vector2(96.0, 96.0))
+	return view_rect.has_point(global_position)
+
+
+func _play_sentry_sfx(stream: AudioStream, vol_db: float) -> void:
+	if _sentry_sfx == null or stream == null:
+		return
+	_sentry_sfx.stream = stream
+	_sentry_sfx.volume_db = vol_db
+	_sentry_sfx.play()

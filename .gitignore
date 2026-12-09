@@ -1,17 +1,27 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-# Agent stuff
+# Agent & non-runtime auxiliary resources
 .notes/
 .agents/
+.claude/
+.cursor/
+.gemini/
+AGENTS.md
+CLAUDE.md
 BOOTSTRAP_ANTIGRAVITY.md
-# Environment stuff
+tools/
+# Environment & temporary artifacts
 builds/
 .env
 raw_assets
 *.zip
 *.py
+*.tmp
+_diag_*
+output.txt
 export_*
+!export_presets.cfg
 feature_*
 script_*
 text_editor_*

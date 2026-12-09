@@ -13,6 +13,15 @@ const ICON_PENDRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_pendr
 const ICON_RELIC_FALLBACK: Texture2D = preload("res://assets/sprites/ui/hud_icon_relic.png")
 const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collectibles/false_memory.png")
 
+const SFX_STEP: AudioStream = preload("res://assets/audio/sfx/sfx_step.wav")
+const SFX_JUMP: AudioStream = preload("res://assets/audio/sfx/sfx_jump.wav")
+const SFX_LAND: AudioStream = preload("res://assets/audio/sfx/sfx_land.wav")
+const SFX_PULSE_CAST: AudioStream = preload("res://assets/audio/sfx/sfx_pulse_cast.wav")
+const SFX_PULSE_LOCKED: AudioStream = preload("res://assets/audio/sfx/sfx_pulse_locked.wav")
+const SFX_WATER_SHOCK: AudioStream = preload("res://assets/audio/sfx/sfx_water_shock.wav")
+const SFX_INTERACT: AudioStream = preload("res://assets/audio/sfx/sfx_interact.wav")
+const SFX_ITEM_DROP: AudioStream = preload("res://assets/audio/sfx/sfx_item_drop.wav")
+
 @export_group("Movement")
 @export var walk_speed: float = 95.0
 @export var sprint_speed: float = 175.0
@@ -111,6 +120,15 @@ var _interact_anim_timer: float = 0.0
 var _held_item_bob_clock: float = 0.0
 var _memory_icon_atlas: AtlasTexture = null
 
+var _action_sfx: AudioStreamPlayer2D = null
+var _step_sfx: AudioStreamPlayer2D = null
+var _shock_sfx: AudioStreamPlayer2D = null
+var _was_on_floor_audio: bool = true
+var _step_timer: float = 0.0
+var _step_alt: bool = false
+var _shock_sfx_cooldown: float = 0.0
+var _pulse_locked_sfx_cooldown: float = 0.0
+
 
 func _ready() -> void:
 	health = max_health
@@ -138,6 +156,10 @@ func _ready() -> void:
 		GameState.selected_item_changed.connect(_on_selected_item_changed)
 	if not GameState.inventory_changed.is_connected(_on_inventory_changed):
 		GameState.inventory_changed.connect(_on_inventory_changed)
+	if not GameState.item_dropped.is_connected(_on_item_dropped_sfx):
+		GameState.item_dropped.connect(_on_item_dropped_sfx)
+
+	_setup_audio_players()
 
 	GameState.notify_player_health(health, max_health)
 	GameState.notify_player_stamina(stamina, max_stamina)
@@ -169,10 +191,17 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var prev_x: float = global_position.x
+	var was_on_floor: bool = _was_on_floor_audio
 	_update_timers(delta)
 	_handle_movement(delta)
 	_handle_jump()
 	move_and_slide()
+	var now_on_floor: bool = is_on_floor()
+	if not was_on_floor and now_on_floor:
+		_play_action_sfx(SFX_LAND, 1.0, -3.0)
+		_step_timer = 0.14
+	_was_on_floor_audio = now_on_floor
+	_update_footstep_audio(delta, global_position.x - prev_x)
 	_update_stamina(delta, global_position.x - prev_x)
 
 	_handle_pulse(delta)
@@ -215,6 +244,10 @@ func can_cast_pulse() -> bool:
 
 func try_cast_pulse() -> bool:
 	if not can_cast_pulse():
+		if not _is_dead and not _transition_frozen and (is_pulse_regen_locked() or pulse_energy < pulse_energy_cost):
+			if _pulse_locked_sfx_cooldown <= 0.0:
+				_play_action_sfx(SFX_PULSE_LOCKED, 1.0, -2.0)
+				_pulse_locked_sfx_cooldown = 0.22
 		return false
 	_set_pulse_energy(pulse_energy - pulse_energy_cost)
 	_pulse_energy_regen_timer = maxf(_pulse_energy_regen_timer, pulse_energy_cast_delay_sec)
@@ -299,6 +332,9 @@ func respawn_at(spawn_global_pos: Vector2) -> void:
 	_interact_anim_timer = 0.0
 	_clear_interaction_focus()
 	_is_sprinting_active = false
+	_was_on_floor_audio = true
+	_step_timer = 0.0
+	_shock_sfx_cooldown = 0.0
 	_visual_pivot.modulate = Color.WHITE
 	_sparks_vfx.visible = false
 	_sparks_vfx.stop()
@@ -358,6 +394,9 @@ func restore_save_state(state: Dictionary, apply_position: bool = true) -> void:
 	_pulse_anim_timer = 0.0
 	_interact_anim_timer = 0.0
 	_is_sprinting_active = false
+	_was_on_floor_audio = true
+	_step_timer = 0.0
+	_shock_sfx_cooldown = 0.0
 	_clear_interaction_focus()
 	_visual_pivot.modulate = Color.WHITE
 	_sparks_vfx.visible = false
@@ -380,6 +419,7 @@ func apply_instant_damage(amount: float, cause: StringName = &"mob") -> void:
 	_invuln_timer = hurt_invuln_duration
 	_hurt_shock_timer = 0.35
 	_lock_pulse_energy_from_damage()
+	_play_shock_sfx()
 	_set_health(health - amount)
 	if health <= 0.0:
 		_trigger_death(cause)
@@ -410,6 +450,12 @@ func _update_timers(delta: float) -> void:
 
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(_invuln_timer - delta, 0.0)
+
+	if _shock_sfx_cooldown > 0.0:
+		_shock_sfx_cooldown = maxf(_shock_sfx_cooldown - delta, 0.0)
+
+	if _pulse_locked_sfx_cooldown > 0.0:
+		_pulse_locked_sfx_cooldown = maxf(_pulse_locked_sfx_cooldown - delta, 0.0)
 
 
 func _handle_movement(delta: float) -> void:
@@ -473,6 +519,7 @@ func _handle_jump() -> void:
 		velocity.y = jump_velocity * jump_scale
 		_jump_buffer_timer = 0.0
 		_coyote_timer = 0.0
+		_play_action_sfx(SFX_JUMP, 0.88 if is_in_water() else 1.0, -3.5)
 
 	if Input.is_action_just_released(&"jump") and velocity.y < 0.0:
 		velocity.y *= jump_cut_multiplier
@@ -484,7 +531,7 @@ func _handle_pulse(delta: float) -> void:
 	if _pulse_energy_regen_timer > 0.0:
 		_pulse_energy_regen_timer = maxf(_pulse_energy_regen_timer - delta, 0.0)
 
-	if Input.is_action_just_pressed(&"correct_pulse") and can_cast_pulse():
+	if Input.is_action_just_pressed(&"correct_pulse"):
 		try_cast_pulse()
 	elif _pulse_damage_lock_timer <= 0.0 and _pulse_energy_regen_timer <= 0.0 and pulse_energy < max_pulse_energy:
 		_set_pulse_energy(pulse_energy + pulse_energy_regen_rate * delta)
@@ -509,6 +556,7 @@ func _trigger_correction_pulse() -> void:
 	_pulse_hit_targets.clear()
 	_pulse_area.monitoring = true
 	_play_pulse_visual()
+	_play_action_sfx(SFX_PULSE_CAST, 1.0, -2.0)
 	_play_anim(&"pulse_cast")
 	pulse_emitted.emit(_pulse_area.global_position, pulse_radius)
 	_scan_pulse_overlaps()
@@ -570,6 +618,7 @@ func _handle_hazards_and_integrity(delta: float) -> void:
 	if taking_env_damage:
 		_dry_timer = 0.0
 		_lock_pulse_energy_from_damage()
+		_play_shock_sfx()
 		var in_water_now: bool = is_in_water()
 		_last_damage_cause = &"water" if in_water_now else &"rain"
 		var dmg_rate: float = water_damage_per_sec if in_water_now else rain_damage_per_sec
@@ -635,8 +684,11 @@ func _handle_interactions() -> void:
 
 	if _focused_interactable != null and Input.is_action_just_pressed(&"interact"):
 		var target_to_use: Node2D = _focused_interactable
+		var is_collectible_target: bool = target_to_use is CollectibleBase
 		if target_to_use.has_method(&"interact"):
 			target_to_use.call(&"interact", self)
+			if not is_collectible_target:
+				_play_action_sfx(SFX_INTERACT, 1.0, -3.5)
 			if is_on_floor() and absf(velocity.x) < 12.0:
 				_interact_anim_timer = 0.22
 		# Re-evaluate immediately in case target became ineligible (e.g. collected).
@@ -868,3 +920,65 @@ func _update_held_item_position(delta: float) -> void:
 func _play_anim(anim_name: StringName) -> void:
 	if _sprite.animation != anim_name:
 		_sprite.play(anim_name)
+
+
+func _setup_audio_players() -> void:
+	_action_sfx = AudioStreamPlayer2D.new()
+	_action_sfx.name = "ActionSfxPlayer"
+	_action_sfx.bus = &"SFX"
+	_action_sfx.max_distance = 640.0
+	add_child(_action_sfx)
+
+	_step_sfx = AudioStreamPlayer2D.new()
+	_step_sfx.name = "StepSfxPlayer"
+	_step_sfx.bus = &"SFX"
+	_step_sfx.stream = SFX_STEP
+	_step_sfx.volume_db = -7.0
+	_step_sfx.max_distance = 480.0
+	add_child(_step_sfx)
+
+	_shock_sfx = AudioStreamPlayer2D.new()
+	_shock_sfx.name = "ShockSfxPlayer"
+	_shock_sfx.bus = &"SFX"
+	_shock_sfx.stream = SFX_WATER_SHOCK
+	_shock_sfx.volume_db = -3.0
+	_shock_sfx.max_distance = 560.0
+	add_child(_shock_sfx)
+
+
+func _play_action_sfx(stream: AudioStream, pitch: float = 1.0, vol_db: float = -2.0) -> void:
+	if _action_sfx == null or stream == null:
+		return
+	_action_sfx.stream = stream
+	_action_sfx.pitch_scale = pitch
+	_action_sfx.volume_db = vol_db
+	_action_sfx.play()
+
+
+func _play_shock_sfx() -> void:
+	if _shock_sfx == null or _shock_sfx_cooldown > 0.0:
+		return
+	_shock_sfx.pitch_scale = 0.94 if is_in_water() else 1.06
+	_shock_sfx.play()
+	_shock_sfx_cooldown = 0.45
+
+
+func _update_footstep_audio(delta: float, horizontal_displacement: float) -> void:
+	if _step_sfx == null:
+		return
+	if not is_on_floor() or absf(horizontal_displacement) < 0.2:
+		_step_timer = minf(_step_timer, 0.06)
+		return
+	_step_timer -= delta
+	if _step_timer <= 0.0:
+		_step_alt = not _step_alt
+		var base_pitch: float = 1.12 if _is_sprinting_active else 0.96
+		if is_in_water():
+			base_pitch *= 0.78
+		_step_sfx.pitch_scale = base_pitch + (0.04 if _step_alt else -0.04)
+		_step_sfx.play()
+		_step_timer = 0.22 if _is_sprinting_active else 0.34
+
+
+func _on_item_dropped_sfx(_entry: Dictionary) -> void:
+	_play_action_sfx(SFX_ITEM_DROP, 1.0, -3.0)

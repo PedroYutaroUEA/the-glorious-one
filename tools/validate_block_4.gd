@@ -107,7 +107,7 @@ func _trigger_transition(main: WorldController, from_room: BaseRoom, transition_
 
 func _collect_surface_mobs(main: WorldController) -> Array[MobBase]:
 	var mobs: Array[MobBase] = []
-	for rid: StringName in [&"s2_surface_west", &"s2_surface_central", &"s2_surface_east", &"s2_surface_outpost"]:
+	for rid: StringName in WorldController.SURFACE_QUOTA_ROOM_IDS:
 		var r: BaseRoom = main._rooms.get(rid, null) as BaseRoom
 		if r == null:
 			continue
@@ -177,8 +177,22 @@ func _test_campaign_graph_and_dev_gating() -> void:
 			elif child is NarrativeRelic:
 				relic_count += 1
 	_assert(
-		qkey_count == 1 and access_count == 1 and doc_count == 1 and relic_count == 4,
+		qkey_count == 1 and access_count == 1 and doc_count == 2 and relic_count == 4,
 		"World artifact tree has zero duplicates (Key=%d, Access=%d, Doc=%d, Relics=%d)" % [qkey_count, access_count, doc_count, relic_count]
+	)
+	var r_shaft_init: BaseRoom = main._rooms[&"s1_shaft"] as BaseRoom
+	_assert(r_shaft_init.entities_container.get_node_or_null(^"ShaftDoiDocument") != null, "s1_shaft spawns hidden ShaftDoiDocument")
+	var quota_mobs_init: Array[MobBase] = _collect_surface_mobs(main)
+	var medium_cnt_init: int = 0
+	var small_cnt_init: int = 0
+	for qm: MobBase in quota_mobs_init:
+		if qm is MobMedium:
+			medium_cnt_init += 1
+		else:
+			small_cnt_init += 1
+	_assert(
+		quota_mobs_init.size() >= 30 and medium_cnt_init > small_cnt_init,
+		"Campaign spawns >= 30 quota mobs with majority MobMedium (total=%d, med=%d, small=%d)" % [quota_mobs_init.size(), medium_cnt_init, small_cnt_init]
 	)
 
 	_assert(GameState.current_room_id == &"s1_capsule", "Campaign boots in s1_capsule")
@@ -760,6 +774,17 @@ func _test_multi_seed_quota_and_procgen_invariants() -> void:
 
 		var r_cave: BaseRoom = main._rooms[&"s1_cave"] as BaseRoom
 		_assert(r_cave.hazard_layer.get_used_cells().size() > 0, "world_seed=%d s1_cave guarantees water pool" % world_seed)
+		var r_det_s: BaseRoom = main._rooms[&"s2_ruins_detour"] as BaseRoom
+		var r_dep_s: BaseRoom = main._rooms[&"s2_ruins_depths"] as BaseRoom
+		var drip_count_ruins: int = 0
+		for rm_d: BaseRoom in [r_det_s, r_dep_s]:
+			for ch_d: Node in rm_d.entities_container.get_children():
+				if ch_d is WaterDripHazard:
+					drip_count_ruins += 1
+		_assert(
+			surface_mobs.size() >= 30 and drip_count_ruins >= 6,
+			"world_seed=%d maintains >= 30 quota mobs (%d) and Ruins water drip hazards (%d)" % [world_seed, surface_mobs.size(), drip_count_ruins]
+		)
 
 		main.queue_free()
 		await get_tree().process_frame
@@ -785,6 +810,20 @@ func _test_pre_truth_water_respawn_and_ending_two() -> void:
 	await get_tree().create_timer(main1.respawn_delay_sec + 0.15).timeout
 	await get_tree().process_frame
 	_assert(not player1._is_dead and player1.health > 90.0, "Pre-truth water death respawns Player alive in room")
+
+	# Verify anti-shortcut entry respawn: entering s3_bunker_corridor from entry_right and dying respawns at entry_right
+	var r_b_corr_chk: BaseRoom = main1._rooms[&"s3_bunker_corridor"] as BaseRoom
+	var right_entry_pos: Vector2 = r_b_corr_chk.get_spawn_position(&"entry_right")
+	main1._enter_room(r_b_corr_chk, right_entry_pos, true, false)
+	await get_tree().process_frame
+	player1._trigger_death(&"laser")
+	await get_tree().create_timer(main1.respawn_delay_sec + 0.15).timeout
+	await get_tree().process_frame
+	_assert(
+		GameState.current_room_id == &"s3_bunker_corridor"
+		and player1.global_position.distance_to(right_entry_pos) < 16.0,
+		"Dying after entering room from entry_right respawns at entry_right (no shortcut to opposite side)"
+	)
 
 	# 2. Convert N-1 surface mobs across s2_surface_west + s2_surface_east
 	var surface_mobs: Array[MobBase] = _collect_surface_mobs(main1)
@@ -813,6 +852,10 @@ func _test_pre_truth_water_respawn_and_ending_two() -> void:
 
 	_assert(GameState.active_ending == GameState.EndingType.OBEDIENCE, "Converting N-th surface mob triggers EndingType.OBEDIENCE")
 	_assert(ending_screen1.is_ending_active() and ending_screen1.get_active_ending_type() == GameState.EndingType.OBEDIENCE and get_tree().paused, "EndingScreen presents Ending 2 and pauses tree")
+	_assert(
+		ending_screen1._explore_button.visible and ending_screen1._explore_button.text == "Continuar Explorando",
+		"Ending 2 prominently exposes 'Continuar Explorando' primary option"
+	)
 
 	# Verify SaveManager policy: disk save STILL holds N-1 checkpoint (active_ending == NONE)
 	var after_end2_save: Dictionary = SaveManager.load_save_data()
@@ -822,7 +865,15 @@ func _test_pre_truth_water_respawn_and_ending_two() -> void:
 		"Ending 2 preserves N-1 pre-ending checkpoint on disk (no N/N limbo save)"
 	)
 
-	ending_screen1.dismiss()
+	ending_screen1._on_explore_pressed()
+	await get_tree().process_frame
+	_assert(
+		not get_tree().paused
+		and not ending_screen1.is_ending_active()
+		and GameState.obedience_ending_seen
+		and GameState.active_ending == GameState.EndingType.NONE,
+		"Choosing 'Continuar Explorando' in Ending 2 unpauses and resumes free exploration"
+	)
 	main1.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1020,18 +1071,27 @@ func _test_block_4_2_truth_sanctuary_and_doi_contract() -> void:
 	_assert(abyss_door.current_state == BulkheadDoor.DoorState.LOCKED and upper_portal._is_contingency_locked(), "Both contingency accesses start locked")
 
 	# s3_bunker_vault RSATerminal must NOT mark truth_discovered or trigger HOSTILE
+	var r_shaft_t: BaseRoom = main._rooms[&"s1_shaft"] as BaseRoom
 	var qkey: QuantumKey = r_ruins.entities_container.get_node(^"RuinsQuantumKey") as QuantumKey
+	var doi_shaft: DataDocument = r_shaft_t.entities_container.get_node(^"ShaftDoiDocument") as DataDocument
 	var doi_doc: DataDocument = r_depths.entities_container.get_node(^"DepthsDoiDocument") as DataDocument
 	doi_doc.interact(player)
 	_assert(GameState.is_document_collected(&"doc_s2_depths_doi") and not GameState.is_document_decrypted(&"doc_s2_depths_doi"), "Collected DOI starts undecrypted (collected=true, decrypted=false)")
 	_assert(not GameState.are_all_required_documents_decrypted(), "Required DOI check stays false while DOI is undecrypted")
+	doi_shaft.interact(player)
+	_assert(GameState.is_document_collected(&"doc_s1_shaft_doi"), "Collected hidden ShaftDoiDocument in s1_shaft")
 
 	qkey.interact(player)
 	var vault_term: RSATerminal = r_bunker.entities_container.get_node(^"RSATerminal") as RSATerminal
 	vault_term.interact(player)
 	await get_tree().process_frame
 	_assert(not GameState.truth_discovered, "s3_bunker_vault RSATerminal does NOT trigger truth_discovered (no 4.3 collision)")
-	_assert(GameState.is_document_decrypted(&"doc_s2_depths_doi") and GameState.are_all_required_documents_decrypted(), "s3_bunker_vault RSATerminal decrypts collected DOI")
+	_assert(
+		GameState.is_document_decrypted(&"doc_s2_depths_doi")
+		and GameState.is_document_decrypted(&"doc_s1_shaft_doi")
+		and GameState.are_all_required_documents_decrypted(),
+		"s3_bunker_vault RSATerminal decrypts both collected media cartridges"
+	)
 	_assert(GuideManager.current_mode != GuideManager.GuideMode.HOSTILE, "s3_bunker_vault RSATerminal never triggers HOSTILE")
 	rsa_screen._finish_decrypt_animation()
 	_assert(
@@ -1243,6 +1303,7 @@ func _test_block_4_3_upper_bunker_consolidation_and_nexus_descent() -> void:
 	(r_ruins.entities_container.get_node(^"RelicOpticalLens") as NarrativeRelic).interact(player1)
 	inspect1.close_inspect()
 	(r_outpost.entities_container.get_node(^"OutpostAccessModule") as AccessModule).interact(player1)
+	(main1._rooms[&"s1_shaft"].entities_container.get_node(^"ShaftDoiDocument") as DataDocument).interact(player1)
 	(r_depths.entities_container.get_node(^"DepthsDoiDocument") as DataDocument).interact(player1)
 	await get_tree().process_frame
 
@@ -1303,6 +1364,7 @@ func _test_block_4_3_upper_bunker_consolidation_and_nexus_descent() -> void:
 		and GameState.has_access_module
 		and GameState.has_quantum_key
 		and GameState.is_document_collected_and_decrypted(&"doc_s2_depths_doi")
+		and GameState.is_document_collected_and_decrypted(&"doc_s1_shaft_doi")
 		and GameState.carried_item_stack.size() == stack_size_before + 2,
 		"Consolidation sets bridge=true, issues RootCard+RestoreDrive, and preserves AccessModule & all evidence"
 	)
@@ -1689,9 +1751,27 @@ func _test_block_4_4_nexus_bossfight_and_true_ending_three() -> void:
 	await get_tree().process_frame
 	_assert(
 		not player1._is_dead
-		and GameState.current_room_id == &"s3_nexus_corridor"
-		and hostile1.is_encounter_active(),
-		"Player death during s3_nexus_corridor bossfight respawns safely in room with encounter active"
+		and GameState.current_room_id == &"s3_nexus_chamber"
+		and not hostile1.is_encounter_active()
+		and GameState.nexus_restoration_percent == 0
+		and GuideManager.is_offline,
+		"Player death during HOSTILE bossfight clears encounter, resets restoration, and respawns before NexusTerminal"
+	)
+
+	# Re-interact with NexusTerminal (0% -> 50% betrayal) so step 5 continues cleanly
+	var nexus_term_retry: RSATerminal = (main1._rooms[&"s3_nexus_chamber"] as BaseRoom).entities_container.get_node(^"NexusTerminal") as RSATerminal
+	nexus_term_retry.interact(player1)
+	await get_tree().process_frame
+	var nexus_screen1_retry: NexusTerminalScreen = main1.get_node(^"NexusTerminalScreen") as NexusTerminalScreen
+	nexus_screen1_retry.start_restoration()
+	nexus_screen1_retry.advance_for_test(5.1, 0.5)
+	nexus_screen1_retry.advance_for_test(0.8, 0.2)
+	await get_tree().process_frame
+	_assert(
+		GameState.current_room_id == &"s3_nexus_corridor"
+		and hostile1.is_encounter_active()
+		and GameState.nexus_restoration_percent == 50,
+		"Re-interacting with NexusTerminal after boss death cleanly restarts betrayal and encounter"
 	)
 
 	# 5. Damage Core to HP=2, save mid-HOSTILE, and verify Continue restores bossfight + active sentries + 50%

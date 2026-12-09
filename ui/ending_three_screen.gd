@@ -4,12 +4,18 @@ extends CanvasLayer
 signal crash_screen_shown()
 signal terminate_program_requested()
 
+const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
+const SFX_UI_CLICK: AudioStream = preload("res://assets/audio/sfx/sfx_ui_click.wav")
+const SFX_ENDING_CRASH_POPUP: AudioStream = preload("res://assets/audio/sfx/sfx_ending_crash_popup.wav")
+
 @onready var _white_overlay: ColorRect = $Root/WhiteFrostOverlay
 @onready var _crash_window: Panel = $Root/CrashWindow
 @onready var _stats_label: Label = $Root/CrashWindow/StatsBox/StatsLabel
 @onready var _terminate_button: Button = $Root/CrashWindow/TerminateButton
 
 var suppress_quit_for_test: bool = false
+var _ui_sfx: AudioStreamPlayer = null
+var _popup_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -17,6 +23,21 @@ func _ready() -> void:
 	visible = false
 	_terminate_button.focus_mode = Control.FOCUS_NONE
 	_terminate_button.pressed.connect(_on_terminate_pressed)
+	_ui_sfx = AudioStreamPlayer.new()
+	_ui_sfx.name = "EndingThreeSfxPlayer"
+	_ui_sfx.bus = &"SFX"
+	_ui_sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	_ui_sfx.stream = SFX_UI_CLICK
+	_ui_sfx.volume_db = -3.5
+	add_child(_ui_sfx)
+
+	_popup_sfx = AudioStreamPlayer.new()
+	_popup_sfx.name = "EndingThreePopupSfxPlayer"
+	_popup_sfx.bus = &"SFX"
+	_popup_sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	_popup_sfx.stream = SFX_ENDING_CRASH_POPUP
+	_popup_sfx.volume_db = -1.5
+	add_child(_popup_sfx)
 
 
 func _input(event: InputEvent) -> void:
@@ -52,6 +73,8 @@ func present_critical_crash_ending() -> void:
 		GameState.get_collected_relic_count(),
 		GameState.get_decrypted_document_count(),
 	]
+	if _popup_sfx != null:
+		_popup_sfx.play()
 	crash_screen_shown.emit()
 
 
@@ -59,7 +82,13 @@ func is_crash_visible() -> bool:
 	return visible and _crash_window.visible and _white_overlay.visible
 
 
+func resolve_terminate_action(is_web_platform: bool) -> StringName:
+	return &"reload_main_menu" if is_web_platform else &"quit_desktop"
+
+
 func _on_terminate_pressed() -> void:
+	if _ui_sfx != null:
+		_ui_sfx.play()
 	SaveManager.prepare_new_game(true)
 	get_viewport().gui_release_focus()
 	terminate_program_requested.emit()
@@ -67,7 +96,9 @@ func _on_terminate_pressed() -> void:
 	if suppress_quit_for_test:
 		visible = false
 		return
-	if OS.has_feature("web"):
-		LoadingScreen.transition_to_scene("res://scenes/main_menu.tscn", "ENCERRANDO PROGRAMA...", "REGISTRO REINICIADO")
+	if resolve_terminate_action(OS.has_feature("web")) == &"reload_main_menu":
+		visible = false
+		TimeManager.pause_cycle()
+		LoadingScreen.transition_to_scene(MAIN_MENU_SCENE_PATH, "ENCERRANDO PROGRAMA...", "REGISTRO REINICIADO")
 	else:
 		get_tree().quit(0)

@@ -12,7 +12,7 @@ const BULKHEAD_DOOR_FRAMES: SpriteFrames = preload("res://assets/sprites/interac
 @export var allow_stub_interaction: bool = false
 @export var locked_prompt_text: String = "[E] Escotilha de Contingência Selada"
 @export var locked_message_text: String = "Escotilha selada por protocolo de contenção."
-@export var stub_message_text: String = "Escotilha de contingência destravada — rota para o Bunker Superior pronta para o setor seguinte."
+@export var stub_message_text: String = "Escotilha de contingência destravada — rota de contingência para o Bunker Superior liberada."
 
 @onready var _sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var _shape: CollisionShape2D = $CollisionShape2D

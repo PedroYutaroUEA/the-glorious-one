@@ -5,6 +5,10 @@ const TEX_BOX_NORMAL: Texture2D = preload("res://assets/sprites/ui/box_normal.pn
 const TEX_BOX_WARNING: Texture2D = preload("res://assets/sprites/ui/box_warning.png")
 const TEX_BOX_GLITCH: Texture2D = preload("res://assets/sprites/ui/box_glitch.png")
 
+const SFX_GUIDE_BEEP: AudioStream = preload("res://assets/audio/sfx/sfx_guide_beep.wav")
+const SFX_GUIDE_ALERT: AudioStream = preload("res://assets/audio/sfx/sfx_guide_alert.wav")
+const SFX_GUIDE_GLITCH: AudioStream = preload("res://assets/audio/sfx/sfx_guide_glitch.wav")
+
 const COL_TEXT_NORMAL: Color = Color("#E6FAFF")
 const COL_TEXT_WARNING: Color = Color("#FFE5D9")
 const COL_HEADER_NORMAL: Color = Color("#4CE0F5")
@@ -39,6 +43,7 @@ var _evasion_glitch_timer: float = 0.0
 var _fx_clock: float = 0.0
 var _pending_question_text: String = ""
 var _terminated: bool = false
+var _guide_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -61,6 +66,7 @@ func _ready() -> void:
 		or GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
 	)
 	visible = not _terminated
+	_setup_audio_player()
 	_sync_query_prompt()
 
 
@@ -151,6 +157,7 @@ func _on_message_requested(text: String, msg_type: GuideManager.MessageType, dur
 		_apply_box_style(msg_type)
 
 	_body_label.text = text
+	_play_message_sfx(msg_type)
 
 
 func _apply_box_style(msg_type: GuideManager.MessageType) -> void:
@@ -205,6 +212,7 @@ func _on_warning_sign_triggered(_sign_id: StringName, text: String, via_interact
 	_header_label.text = "PLACA DE ALERTA // REGISTRO FÍSICO"
 	_mode_badge.text = "AVISO"
 	_body_label.text = text
+	_play_guide_sfx(SFX_GUIDE_ALERT, -3.5)
 
 
 func _on_message_dismissed() -> void:
@@ -259,3 +267,31 @@ func _enforce_passthrough_controls(node: Node) -> void:
 		ctrl.focus_mode = Control.FOCUS_NONE
 	for child: Node in node.get_children():
 		_enforce_passthrough_controls(child)
+
+
+func _setup_audio_player() -> void:
+	_guide_sfx = AudioStreamPlayer.new()
+	_guide_sfx.name = "GuideSfxPlayer"
+	_guide_sfx.bus = &"SFX"
+	add_child(_guide_sfx)
+
+
+func _play_message_sfx(msg_type: GuideManager.MessageType) -> void:
+	match msg_type:
+		GuideManager.MessageType.WARNING:
+			_play_guide_sfx(SFX_GUIDE_ALERT, -3.0)
+		GuideManager.MessageType.SYSTEM_GLITCH, GuideManager.MessageType.EVASION:
+			_play_guide_sfx(SFX_GUIDE_GLITCH, -3.0)
+		_:
+			if GuideManager.current_mode == GuideManager.GuideMode.INTERFERENCE:
+				_play_guide_sfx(SFX_GUIDE_GLITCH, -5.0)
+			else:
+				_play_guide_sfx(SFX_GUIDE_BEEP, -4.5)
+
+
+func _play_guide_sfx(stream: AudioStream, vol_db: float) -> void:
+	if _guide_sfx == null or stream == null:
+		return
+	_guide_sfx.stream = stream
+	_guide_sfx.volume_db = vol_db
+	_guide_sfx.play()

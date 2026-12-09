@@ -26,6 +26,11 @@ const COL_ALERT: Color = Color("#FFD166")
 const COL_DANGER: Color = Color("#FF2A4B")
 const COL_HEADER: Color = Color("#E6F5EC")
 
+const SFX_NEXUS_TICK: AudioStream = preload("res://assets/audio/sfx/sfx_nexus_tick.wav")
+const SFX_NEXUS_BETRAYAL: AudioStream = preload("res://assets/audio/sfx/sfx_nexus_betrayal.wav")
+const SFX_NEXUS_COMPLETE: AudioStream = preload("res://assets/audio/sfx/sfx_nexus_complete.wav")
+const SFX_UI_CLICK: AudioStream = preload("res://assets/audio/sfx/sfx_ui_click.wav")
+
 @onready var _header_label: Label = $Root/PanelRoot/HeaderLabel
 @onready var _status_label: Label = $Root/PanelRoot/StatusLabel
 @onready var _header_rule: ColorRect = $Root/PanelRoot/HeaderRule
@@ -45,6 +50,8 @@ var _elapsed_sec: float = 0.0
 var _hijack_timer: float = 0.0
 var _resume_from_half: bool = false
 var _progress_pct: int = 0
+var _last_tick_second: int = -1
+var _nexus_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -55,6 +62,7 @@ func _ready() -> void:
 	_action_button.pressed.connect(_on_action_pressed)
 	_close_button.pressed.connect(_on_close_pressed)
 	GameState.nexus_terminal_interacted.connect(_on_nexus_terminal_interacted)
+	_setup_audio_player()
 
 
 func _process(delta: float) -> void:
@@ -73,6 +81,10 @@ func _process(delta: float) -> void:
 			_progress_pct = mini(50 + int(floorf((_elapsed_sec / TOTAL_RESTORATION_SEC) * 50.0 + 0.0001)), 100)
 		else:
 			_progress_pct = mini(int(floorf((_elapsed_sec / TOTAL_RESTORATION_SEC) * 100.0 + 0.0001)), 100)
+		var current_sec: int = int(floorf(_elapsed_sec))
+		if current_sec > _last_tick_second and _elapsed_sec < TOTAL_RESTORATION_SEC:
+			_last_tick_second = current_sec
+			_play_nexus_sfx(SFX_NEXUS_TICK, 1.0 + float(current_sec) * 0.03, -4.0)
 		_refresh_running_ui()
 
 		if _elapsed_sec >= TOTAL_RESTORATION_SEC and GuideManager.is_terminated:
@@ -160,7 +172,9 @@ func start_restoration() -> bool:
 	# Guard: if interrupted flag is set but Guide is still alive, force hijack instead of bypassing bossfight.
 	_resume_from_half = (GameState.nexus_restoration_percent >= 50 and GuideManager.is_terminated)
 	_elapsed_sec = 0.0
+	_last_tick_second = 0
 	_progress_pct = 50 if _resume_from_half else 0
+	_play_nexus_sfx(SFX_NEXUS_TICK, 1.0, -4.0)
 	_phase = ScreenPhase.RUNNING
 	_action_button.visible = false
 	_close_button.visible = false
@@ -338,6 +352,7 @@ func _enter_hijack_flash() -> void:
 	)
 	_footer_alert.text = "CONEXÃO INTERROMPIDA AOS 5.0s (50%) — CONTENÇÃO IMINENTE!"
 	_footer_alert.add_theme_color_override(&"font_color", COL_DANGER)
+	_play_nexus_sfx(SFX_NEXUS_BETRAYAL, 1.0, -1.5)
 	GameState.mark_nexus_interrupted_at_half()
 
 
@@ -348,6 +363,7 @@ func _finish_betrayal_sequence() -> void:
 
 func _finish_restoration() -> void:
 	_progress_pct = 100
+	_play_nexus_sfx(SFX_NEXUS_COMPLETE, 1.0, -1.5)
 	GameState.mark_nexus_restoration_completed()
 	_close_internal()
 	restoration_completed_confirmed.emit()
@@ -375,3 +391,20 @@ func _on_close_pressed() -> void:
 
 func _on_nexus_terminal_interacted(_terminal_id: StringName) -> void:
 	open_terminal()
+
+
+func _setup_audio_player() -> void:
+	_nexus_sfx = AudioStreamPlayer.new()
+	_nexus_sfx.name = "NexusSfxPlayer"
+	_nexus_sfx.bus = &"SFX"
+	_nexus_sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_nexus_sfx)
+
+
+func _play_nexus_sfx(stream: AudioStream, pitch: float = 1.0, vol_db: float = -3.0) -> void:
+	if _nexus_sfx == null or stream == null:
+		return
+	_nexus_sfx.stream = stream
+	_nexus_sfx.pitch_scale = pitch
+	_nexus_sfx.volume_db = vol_db
+	_nexus_sfx.play()
