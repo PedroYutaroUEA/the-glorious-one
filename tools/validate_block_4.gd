@@ -14,6 +14,7 @@ const EXPECTED_CAMPAIGN_ROOMS: Array[StringName] = [
 	&"s2_abyss_precipice",
 	&"s3_nexus_shaft",
 	&"s3_nexus_corridor",
+	&"s3_nexus_chamber",
 	&"s2_ruins_detour",
 	&"s2_ruins_depths",
 	&"s2_truth_sanctuary",
@@ -71,6 +72,7 @@ func _run() -> void:
 	await _test_block_4_1_polish()
 	await _test_block_4_2_truth_sanctuary_and_doi_contract()
 	await _test_block_4_3_upper_bunker_consolidation_and_nexus_descent()
+	await _test_block_4_4_nexus_bossfight_and_true_ending_three()
 	await _test_item_drop_persistence_and_pulse_energy()
 	await _test_multi_seed_quota_and_procgen_invariants()
 	await _test_pre_truth_water_respawn_and_ending_two()
@@ -141,8 +143,8 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	var ending_screen: EndingScreen = main.get_node(^"EndingScreen") as EndingScreen
 	_assert(ending_screen != null and ending_screen.layer == 20 and not ending_screen.auto_listen_game_state, "EndingScreen mounted at layer=20 with auto_listen_game_state=false")
 
-	# Verify exact 17 campaign rooms & pairwise non-overlapping bounds
-	_assert(main._rooms.size() == 17, "Campaign graph has exactly 17 rooms (got %d)" % main._rooms.size())
+	# Verify exact 18 campaign rooms & pairwise non-overlapping bounds
+	_assert(main._rooms.size() == 18, "Campaign graph has exactly 18 rooms (got %d)" % main._rooms.size())
 	var bounds_list: Array[Rect2] = []
 	for rid: StringName in EXPECTED_CAMPAIGN_ROOMS:
 		var r: BaseRoom = main._rooms.get(rid, null) as BaseRoom
@@ -154,7 +156,7 @@ func _test_campaign_graph_and_dev_gating() -> void:
 		for j: int in range(i + 1, bounds_list.size()):
 			if bounds_list[i].intersects(bounds_list[j]):
 				any_overlap = true
-	_assert(not any_overlap, "All 17 campaign rooms have non-overlapping world bounds")
+	_assert(not any_overlap, "All 18 campaign rooms have non-overlapping world bounds")
 
 	# Verify strict Ending 3 unique artifact tree (ZERO duplicates across entire world) + 4 unique relics
 	var qkey_count: int = 0
@@ -382,6 +384,18 @@ func _test_campaign_graph_and_dev_gating() -> void:
 		await get_tree().process_frame
 	_assert(GameState.current_room_id == &"s3_bunker_corridor", "PortalDeepBunker transitions s2_ruins_depths -> s3_bunker_corridor")
 	_assert(GuideManager.is_offline and is_zero_approx(GuideManager.signal_integrity), "s3_bunker_corridor puts Guide OFFLINE (0% signal)")
+	var corr_sign: WarningSign = r_corr.entities_container.get_node_or_null(^"WarningSignBunkerLasers") as WarningSign
+	_assert(
+		corr_sign != null and corr_sign.guide_warning_text.find("sobrecarga") != -1 and corr_sign.guide_warning_text.find("[F]") == -1,
+		"s3_bunker_corridor has WarningSign hinting laser vulnerability without direct attack name"
+	)
+	if corr_sign != null:
+		corr_sign.interact(main._player)
+		await get_tree().process_frame
+		_assert(
+			guide_hud.is_dialog_visible() and guide_hud.get_displayed_body_text().find("sobrecarga") != -1,
+			"Reading WarningSign with [E] in offline Sector 3 Bunker displays message in GuideHUD"
+		)
 	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S3_BG_V2, "s3_bunker_corridor uses BG variant TEX_S3_BG_V2")
 	var corr_sensor: PulseSensor = r_corr.entities_container.get_node_or_null(^"CorridorPulseSensor") as PulseSensor
 	var corr_door: BulkheadDoor = r_corr.entities_container.get_node_or_null(^"CorridorBulkhead") as BulkheadDoor
@@ -431,6 +445,17 @@ func _test_campaign_graph_and_dev_gating() -> void:
 	_assert(parallax.bg_sprite.texture == SectorParallax.TEX_S3_BG_TILEABLE, "s3_nexus_shaft uses tileable Sector 3 BG")
 	await _trigger_transition(main, r_nexus_shaft, &"TransitionRight")
 	_assert(GameState.current_room_id == &"s3_nexus_corridor", "RoomTransition s3_nexus_shaft -> s3_nexus_corridor")
+	var nexus_portal: RoomPortal = r_nexus_corr.entities_container.get_node_or_null(^"PortalNexusChamber") as RoomPortal
+	_assert(nexus_portal != null and nexus_portal.target_room_id == &"s3_nexus_chamber", "s3_nexus_corridor exposes PortalNexusChamber -> s3_nexus_chamber")
+	main._transition_cooldown = 0.0
+	if nexus_portal != null:
+		nexus_portal.interact(main._player)
+		await get_tree().create_timer(0.32).timeout
+		await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s3_nexus_chamber", "PortalNexusChamber transitions s3_nexus_corridor -> s3_nexus_chamber")
+	var r_nexus_chamber: BaseRoom = main._rooms[&"s3_nexus_chamber"] as BaseRoom
+	await _trigger_transition(main, r_nexus_chamber, &"TransitionLeft")
+	_assert(GameState.current_room_id == &"s3_nexus_corridor", "Return s3_nexus_chamber -> s3_nexus_corridor")
 	await _trigger_transition(main, r_nexus_corr, &"TransitionLeft")
 	_assert(GameState.current_room_id == &"s3_nexus_shaft", "Return s3_nexus_corridor -> s3_nexus_shaft")
 	await _trigger_transition(main, r_nexus_shaft, &"TransitionLeft")
@@ -1377,9 +1402,9 @@ func _test_block_4_3_upper_bunker_consolidation_and_nexus_descent() -> void:
 	)
 
 	var root_door: BulkheadDoor = r_n_corr.entities_container.get_node_or_null(^"NexusCorridorRootDoor") as BulkheadDoor
-	var nexus_stub: RoomPortal = r_n_corr.entities_container.get_node_or_null(^"PortalNexusChamberStub") as RoomPortal
+	var nexus_portal: RoomPortal = r_n_corr.entities_container.get_node_or_null(^"PortalNexusChamber") as RoomPortal
 	_assert(root_door != null and root_door.current_state == BulkheadDoor.DoorState.LOCKED, "NexusCorridorRootDoor starts LOCKED")
-	_assert(nexus_stub != null and nexus_stub.can_interact(), "PortalNexusChamberStub present and interactable")
+	_assert(nexus_portal != null and nexus_portal.can_interact() and nexus_portal.target_room_id == &"s3_nexus_chamber", "PortalNexusChamber present and interactable")
 
 	# Drop RootCard with [G] -> NexusCorridorRootDoor stays LOCKED
 	for _c: int in range(GameState.carried_item_stack.size() + 2):
@@ -1521,4 +1546,311 @@ func _test_block_4_1_polish() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+
+func _test_block_4_4_nexus_bossfight_and_true_ending_three() -> void:
+	SaveManager.prepare_new_game(true)
+	var main_packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var main1: WorldController = main_packed.instantiate() as WorldController
+	add_child(main1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var player1: Player = main1.get_node(^"Player") as Player
+	var nexus_screen1: NexusTerminalScreen = main1.get_node(^"NexusTerminalScreen") as NexusTerminalScreen
+	var ending_three1: EndingThreeScreen = main1.get_node(^"EndingThreeScreen") as EndingThreeScreen
+	var ending_screen1: EndingScreen = main1.get_node(^"EndingScreen") as EndingScreen
+	var pause_menu1: PauseMenu = main1.get_node(^"PauseMenu") as PauseMenu
+	var debug_canvas1: CanvasLayer = main1.get_node(^"DebugCanvas") as CanvasLayer
+	var hostile1: HostileEncounterController = main1.get_node(^"HostileEncounterController") as HostileEncounterController
+	var guide_overlay1: GuideOverlay = main1.get_node(^"GuideOverlay") as GuideOverlay
+	var parallax1: SectorParallax = main1.get_node(^"SectorParallax") as SectorParallax
+
+	var r_corr: BaseRoom = main1._rooms[&"s3_nexus_corridor"] as BaseRoom
+	var r_shaft: BaseRoom = main1._rooms[&"s3_nexus_shaft"] as BaseRoom
+	var r_chamber: BaseRoom = main1._rooms[&"s3_nexus_chamber"] as BaseRoom
+
+	# 1. Verify s3_nexus_chamber layout, position, east seal, and NexusTerminal
+	_assert(
+		r_chamber != null
+		and r_chamber.position.is_equal_approx(Vector2(10080.0, 0.0))
+		and r_chamber.sector == GameState.SectorId.HIDDEN_TERMINAL
+		and r_chamber.is_sheltered
+		and r_chamber.terrain_layer.get_cell_source_id(Vector2i(25, 6)) != -1
+		and r_chamber.terrain_layer.get_cell_source_id(Vector2i(26, 10)) != -1,
+		"s3_nexus_chamber placed at (10080, 0), sheltered HIDDEN_TERMINAL, sealed east wall"
+	)
+	var nexus_term: RSATerminal = r_chamber.entities_container.get_node_or_null(^"NexusTerminal") as RSATerminal
+	_assert(
+		nexus_term != null and nexus_term.terminal_mode == RSATerminal.TerminalMode.NEXUS_RESTORE,
+		"s3_nexus_chamber instantiates NexusTerminal in TerminalMode.NEXUS_RESTORE"
+	)
+	_assert(
+		nexus_screen1 != null and nexus_screen1.layer == 16 and nexus_screen1.process_mode == Node.PROCESS_MODE_ALWAYS,
+		"NexusTerminalScreen mounted on layer=16 with PROCESS_MODE_ALWAYS"
+	)
+
+	# 2. Without RestoreDrive -> LOCKED view, pauses tree, blocks PauseMenu, hides DebugCanvas
+	main1._enter_room(r_chamber, r_chamber.get_spawn_position(&"entry_left"), true, false)
+	await get_tree().process_frame
+	main1._unhandled_input(_make_key_event(KEY_F3))
+	_assert(debug_canvas1.visible, "[F3] DebugCanvas active before opening NexusTerminalScreen")
+
+	nexus_term.interact(player1)
+	await get_tree().process_frame
+	_assert(
+		nexus_screen1.is_terminal_open()
+		and nexus_screen1.get_phase() == NexusTerminalScreen.ScreenPhase.LOCKED
+		and get_tree().paused
+		and pause_menu1.is_escape_blocked()
+		and not debug_canvas1.visible,
+		"NexusTerminal without RestoreDrive opens LOCKED, pauses tree, blocks PauseMenu, hides DebugCanvas"
+	)
+	Input.parse_input_event(_make_key_event(KEY_ESCAPE))
+	await get_tree().process_frame
+	_assert(
+		not nexus_screen1.is_terminal_open()
+		and not pause_menu1.is_pause_open()
+		and not get_tree().paused
+		and get_viewport().gui_get_focus_owner() == null
+		and debug_canvas1.visible,
+		"[Esc] closes LOCKED NexusTerminalScreen cleanly and restores DebugCanvas & unpaused state"
+	)
+	main1._unhandled_input(_make_key_event(KEY_F3))
+
+	# 3. Acquire RestoreDrive -> start 10s restoration -> verify UI-time advance while paused + [Esc] lock + 5.0s (50%) betrayal
+	GameState.mark_truth_discovered()
+	GameState.acquire_root_card()
+	GameState.acquire_restore_drive()
+	nexus_term.interact(player1)
+	await get_tree().process_frame
+	_assert(nexus_screen1.get_phase() == NexusTerminalScreen.ScreenPhase.READY, "NexusTerminal opens READY when RestoreDrive is held")
+	_assert(nexus_screen1.start_restoration(), "Starting Nexus restoration enters RUNNING phase")
+	_assert(nexus_screen1.get_phase() == NexusTerminalScreen.ScreenPhase.RUNNING and get_tree().paused, "Tree stays paused while Nexus countdown runs")
+
+	# Verify [Esc] is locked during RUNNING and timer advances in UI real time while tree.paused == true
+	Input.parse_input_event(_make_key_event(KEY_ESCAPE))
+	await get_tree().process_frame
+	_assert(nexus_screen1.is_terminal_open() and nexus_screen1.get_phase() == NexusTerminalScreen.ScreenPhase.RUNNING, "[Esc] locked while restoration is RUNNING")
+
+	nexus_screen1.advance_for_test(4.0)
+	_assert(
+		nexus_screen1.get_phase() == NexusTerminalScreen.ScreenPhase.RUNNING
+		and nexus_screen1.get_progress_percent() == 40
+		and not GameState.nexus_interrupted_once,
+		"At 4.0s restoration is 40% and betrayal has not triggered yet"
+	)
+
+	# Cross 5.0s -> Guide hijacks at 50%, freezes restoration, pulls bossfight into s3_nexus_corridor
+	nexus_screen1.advance_for_test(1.05)
+	_assert(
+		nexus_screen1.get_phase() == NexusTerminalScreen.ScreenPhase.HIJACK_FLASH
+		and nexus_screen1.get_progress_percent() == 50
+		and GameState.nexus_restoration_percent == 50
+		and GameState.nexus_interrupted_once,
+		"At 5.0s Guide hijacks restoration, freezes at 50%, and sets nexus_interrupted_once=true"
+	)
+	nexus_screen1.advance_for_test(0.75)
+	await get_tree().process_frame
+
+	_assert(
+		not nexus_screen1.is_terminal_open()
+		and not get_tree().paused
+		and GameState.current_room_id == &"s3_nexus_corridor"
+		and GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
+		and hostile1.is_encounter_active(),
+		"Betrayal closes Nexus modal, moves player to s3_nexus_corridor, and starts HOSTILE bossfight"
+	)
+
+	# 4. During HOSTILE: RoomTransition & PortalNexusChamber locked; ALL sentries remain active; death respawns safely in room
+	var corr_left_tr: RoomTransition = r_corr.transitions_container.get_node(^"TransitionLeft") as RoomTransition
+	main1._transition_cooldown = 0.0
+	main1._on_room_transition_triggered(r_corr, corr_left_tr, player1)
+	await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s3_nexus_corridor", "RoomTransition locked during HOSTILE bossfight")
+
+	var portal_nexus: RoomPortal = r_corr.entities_container.get_node(^"PortalNexusChamber") as RoomPortal
+	portal_nexus.interact(player1)
+	await get_tree().process_frame
+	_assert(GameState.current_room_id == &"s3_nexus_corridor", "PortalNexusChamber locked during HOSTILE bossfight")
+
+	var active_sentries_during_boss: int = 0
+	for ch: Node in r_corr.entities_container.get_children():
+		if ch is LaserSentry:
+			active_sentries_during_boss += 1
+			_assert(not (ch as LaserSentry).is_permanently_disabled(), "s3_nexus_corridor/%s stays ACTIVE during bossfight" % ch.name)
+		elif ch is TrackingLaserSentry:
+			active_sentries_during_boss += 1
+			_assert(not (ch as TrackingLaserSentry).is_permanently_disabled(), "s3_nexus_corridor/%s stays ACTIVE during bossfight" % ch.name)
+	_assert(active_sentries_during_boss >= 5, "All 5 s3_nexus_corridor sentries active during bossfight")
+
+	player1._trigger_death(&"laser")
+	await get_tree().create_timer(main1.respawn_delay_sec + 0.15).timeout
+	await get_tree().process_frame
+	_assert(
+		not player1._is_dead
+		and GameState.current_room_id == &"s3_nexus_corridor"
+		and hostile1.is_encounter_active(),
+		"Player death during s3_nexus_corridor bossfight respawns safely in room with encounter active"
+	)
+
+	# 5. Damage Core to HP=2, save mid-HOSTILE, and verify Continue restores bossfight + active sentries + 50%
+	var core1: HostileDialogBox = hostile1.get_core_box()
+	core1.receive_correction_pulse(player1.global_position)
+	core1._hit_invuln_timer = 0.0
+	core1.receive_correction_pulse(player1.global_position)
+	_assert(core1.current_hp == 2, "Damaged HostileCoreBox to HP=2 mid-fight")
+	SaveManager.save_game(&"test_4_4_mid_hostile")
+
+	main1.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	GameState.reset_state(111222)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+	_assert(SaveManager.prepare_continue(), "Continue succeeds mid-HOSTILE (50%)")
+
+	var main2: WorldController = main_packed.instantiate() as WorldController
+	add_child(main2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var hostile2: HostileEncounterController = main2.get_node(^"HostileEncounterController") as HostileEncounterController
+	var core2: HostileDialogBox = hostile2.get_core_box()
+	var r_corr2: BaseRoom = main2._rooms[&"s3_nexus_corridor"] as BaseRoom
+	var sentry2_a: LaserSentry = r_corr2.entities_container.get_node(^"NexusCorridorSentryA") as LaserSentry
+	_assert(
+		GameState.current_room_id == &"s3_nexus_corridor"
+		and GameState.nexus_restoration_percent == 50
+		and GameState.nexus_interrupted_once
+		and GuideManager.current_mode == GuideManager.GuideMode.HOSTILE
+		and hostile2.is_encounter_active()
+		and core2 != null
+		and core2.current_hp == 2
+		and not sentry2_a.is_permanently_disabled(),
+		"Continue mid-HOSTILE restores s3_nexus_corridor, 50% flag, Core HP=2, and active sentries"
+	)
+
+	# 6. Defeat Core -> NO popup, NO #FFFFFF yet, PlayerHUD/GuideHUD/GuideOverlay hidden, sentries STAY ACTIVE
+	var ending_three2: EndingThreeScreen = main2.get_node(^"EndingThreeScreen") as EndingThreeScreen
+	var guide_overlay2: GuideOverlay = main2.get_node(^"GuideOverlay") as GuideOverlay
+	var guide_hud2: GuideHUD = main2.get_node(^"GuideHUD") as GuideHUD
+	var player_hud2: PlayerHUD = main2.get_node(^"PlayerHUD") as PlayerHUD
+	var parallax2: SectorParallax = main2.get_node(^"SectorParallax") as SectorParallax
+	var player2: Player = main2.get_node(^"Player") as Player
+
+	core2._hit_invuln_timer = 0.0
+	core2.receive_correction_pulse(player2.global_position)
+	core2._hit_invuln_timer = 0.0
+	core2.receive_correction_pulse(player2.global_position)
+	await get_tree().process_frame
+
+	_assert(
+		not ending_three2.visible
+		and not hostile2.is_encounter_active()
+		and GuideManager.is_terminated
+		and not guide_overlay2.visible
+		and not guide_hud2.visible
+		and not player_hud2.visible
+		and parallax2.current_climate_label != "FIM 3 (#FFFFFF)",
+		"Defeating Core shows NO popup, hides PlayerHUD/GuideHUD/GuideOverlay, and does NOT reveal #FFFFFF yet"
+	)
+
+	# Verify ALL sentries stay ACTIVE after Guide death and across room switches
+	for _f: int in range(20):
+		await get_tree().physics_frame
+	for rm_check: BaseRoom in [main2._rooms[&"s3_nexus_corridor"], main2._rooms[&"s3_nexus_shaft"]]:
+		main2._enter_room(rm_check, rm_check.get_spawn_position(&"default"), true, false)
+		await get_tree().physics_frame
+		for ch: Node in rm_check.entities_container.get_children():
+			if ch is LaserSentry:
+				var ls: LaserSentry = ch as LaserSentry
+				_assert(not ls.is_permanently_disabled(), "Post-boss %s/%s stays ACTIVE" % [String(rm_check.room_id), ls.name])
+			elif ch is TrackingLaserSentry:
+				var ts: TrackingLaserSentry = ch as TrackingLaserSentry
+				_assert(not ts.is_permanently_disabled(), "Post-boss %s/%s stays ACTIVE" % [String(rm_check.room_id), ts.name])
+
+	# 7. Save & Continue post-boss at 50% -> PlayerHUD stays hidden, sentries stay ACTIVE
+	SaveManager.save_game(&"test_4_4_post_boss_50")
+	main2.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	GameState.reset_state(333444)
+	GuideManager.reset_state()
+	TimeManager.reset_state()
+	_assert(SaveManager.prepare_continue(), "Continue succeeds post-boss at 50%")
+
+	var main3: WorldController = main_packed.instantiate() as WorldController
+	add_child(main3)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var r_corr3: BaseRoom = main3._rooms[&"s3_nexus_corridor"] as BaseRoom
+	var r_chamber3: BaseRoom = main3._rooms[&"s3_nexus_chamber"] as BaseRoom
+	var nexus_screen3: NexusTerminalScreen = main3.get_node(^"NexusTerminalScreen") as NexusTerminalScreen
+	var ending_three3: EndingThreeScreen = main3.get_node(^"EndingThreeScreen") as EndingThreeScreen
+	var player_hud3: PlayerHUD = main3.get_node(^"PlayerHUD") as PlayerHUD
+	var pause_menu3: PauseMenu = main3.get_node(^"PauseMenu") as PauseMenu
+	var player3: Player = main3.get_node(^"Player") as Player
+	var sentry3_a: LaserSentry = r_corr3.entities_container.get_node(^"NexusCorridorSentryA") as LaserSentry
+	var track3: TrackingLaserSentry = r_corr3.entities_container.get_node(^"NexusCorridorTracking") as TrackingLaserSentry
+
+	_assert(
+		not get_tree().paused
+		and GuideManager.is_terminated
+		and not player_hud3.visible
+		and GameState.nexus_restoration_percent == 50
+		and GameState.nexus_interrupted_once
+		and not sentry3_a.is_permanently_disabled()
+		and not track3.is_permanently_disabled(),
+		"Continue post-boss (50%) keeps PlayerHUD hidden and sentries ACTIVE"
+	)
+
+	# 8. Return to s3_nexus_chamber -> resume 50% -> 100% over full 10.0s (5%/s) -> 35% White Overlay + Critical Error Window
+	main3._enter_room(r_chamber3, r_chamber3.get_spawn_position(&"entry_left"), true, false)
+	await get_tree().process_frame
+	var nexus_term3: RSATerminal = r_chamber3.entities_container.get_node(^"NexusTerminal") as RSATerminal
+	nexus_term3.interact(player3)
+	await get_tree().process_frame
+	_assert(nexus_screen3.get_phase() == NexusTerminalScreen.ScreenPhase.READY and nexus_screen3.get_progress_percent() == 50, "NexusTerminal resumes at 50% post-boss")
+	_assert(nexus_screen3.start_restoration(), "Resumed restoration starts RUNNING from 50%")
+
+	nexus_screen3.advance_for_test(5.0)
+	_assert(
+		nexus_screen3.get_phase() == NexusTerminalScreen.ScreenPhase.RUNNING
+		and nexus_screen3.get_progress_percent() == 75
+		and GameState.nexus_restoration_percent == 50,
+		"At 5.0s of 10.0s resume cycle, progress is 75% (5%/s rate)"
+	)
+
+	ending_three3.suppress_quit_for_test = true
+	nexus_screen3.advance_for_test(5.1)
+	await get_tree().process_frame
+	_assert(
+		not nexus_screen3.is_terminal_open()
+		and GameState.nexus_restoration_percent == 100
+		and ending_three3.is_crash_visible()
+		and is_equal_approx(ending_three3._white_overlay.color.a, 0.35)
+		and ending_three3._stats_label.text.find("100%") != -1
+		and ending_three3._terminate_button.text == "Encerrar Programa"
+		and pause_menu3.is_escape_blocked(),
+		"Completing 100% shows 35% white overlay + critical crash window with stats and Encerrar Programa button"
+	)
+
+	# Pressing Encerrar Programa deletes savegame.json and resets state cleanly
+	ending_three3._on_terminate_pressed()
+	await get_tree().process_frame
+	_assert(
+		not SaveManager.has_save_file()
+		and GameState.nexus_restoration_percent == 0
+		and not GuideManager.is_terminated,
+		"Encerrar Programa deletes savegame.json and resets state like Novo Jogo"
+	)
+
+	main3.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
 

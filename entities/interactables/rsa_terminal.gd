@@ -11,6 +11,7 @@ enum TerminalMode {
 	RSA_DECRYPT,
 	TRUTH_SANCTUARY,
 	CONSOLIDATION_AUDIT,
+	NEXUS_RESTORE,
 }
 
 signal state_changed(new_state: TerminalState)
@@ -31,6 +32,7 @@ var current_state: TerminalState = TerminalState.ACTIVE
 func _ready() -> void:
 	super._ready()
 	GameState.mechanism_state_changed.connect(_on_mechanism_state_changed)
+	GameState.nexus_restoration_changed.connect(_on_nexus_restoration_changed)
 
 
 func _restore_persistent_state() -> void:
@@ -40,6 +42,12 @@ func _restore_persistent_state() -> void:
 	if terminal_mode == TerminalMode.CONSOLIDATION_AUDIT and GameState.consolidation_completed:
 		current_state = TerminalState.DECRYPTED
 		GameState.set_terminal_state(get_persistent_id(), &"consolidated")
+	elif terminal_mode == TerminalMode.NEXUS_RESTORE:
+		if GameState.nexus_restoration_percent >= 100:
+			current_state = TerminalState.DECRYPTED
+			GameState.set_terminal_state(get_persistent_id(), &"completed_100")
+		elif current_state != TerminalState.OFF:
+			current_state = TerminalState.ACTIVE
 	if current_state == TerminalState.OFF and not required_mechanism_ids.is_empty():
 		if GameState.are_mechanisms_satisfied(required_mechanism_ids, require_all_mechanisms):
 			current_state = TerminalState.ACTIVE
@@ -74,6 +82,17 @@ func get_interaction_prompt() -> String:
 			return "[E] Depositar Dossiê de Auditoria"
 		return "[E] Terminal de Consolidação (Dossiê Incompleto)"
 
+	if terminal_mode == TerminalMode.NEXUS_RESTORE:
+		if current_state == TerminalState.OFF:
+			return "[E] Terminal do Nexus (Desligado)"
+		if GameState.nexus_restoration_percent >= 100:
+			return "[E] Consultar Núcleo do Nexus (Restaurado)"
+		if not GameState.has_restore_drive:
+			return "[E] Terminal do Nexus (Requer Módulo PURGE.IMG)"
+		if GameState.nexus_restoration_percent >= 50 and GuideManager.is_terminated:
+			return "[E] Retomar Restauração do Nexus (50%)"
+		return "[E] Acoplar Módulo de Restauração no Nexus"
+
 	match current_state:
 		TerminalState.OFF:
 			return "[E] Estação RSA (Desligada)"
@@ -98,6 +117,9 @@ func _on_interact(_actor: Node2D) -> void:
 		return
 	if terminal_mode == TerminalMode.CONSOLIDATION_AUDIT:
 		_interact_consolidation_audit()
+		return
+	if terminal_mode == TerminalMode.NEXUS_RESTORE:
+		_interact_nexus_restore()
 		return
 
 	match current_state:
@@ -165,6 +187,22 @@ func _interact_consolidation_audit() -> void:
 	GameState.notify_rsa_terminal_interacted(get_persistent_id(), &"consolidation_complete")
 
 
+func _interact_nexus_restore() -> void:
+	if current_state == TerminalState.OFF:
+		GuideManager.push_message("Núcleo do Nexus sem alimentação.", GuideManager.MessageType.HINT, 2.5)
+		return
+	GameState.notify_nexus_terminal_interacted(get_persistent_id())
+
+
+func _on_nexus_restoration_changed(percent: int, _interrupted_once: bool) -> void:
+	if terminal_mode != TerminalMode.NEXUS_RESTORE:
+		return
+	if percent >= 100:
+		current_state = TerminalState.DECRYPTED
+		_sync_visuals()
+		state_changed.emit(current_state)
+
+
 func _on_mechanism_state_changed(mechanism_id: StringName, _is_active: bool) -> void:
 	if current_state != TerminalState.OFF:
 		return
@@ -199,7 +237,7 @@ func _name_to_state(state_name: StringName) -> TerminalState:
 	match state_name:
 		&"off":
 			return TerminalState.OFF
-		&"decrypted", &"consolidated":
+		&"decrypted", &"consolidated", &"completed_100":
 			return TerminalState.DECRYPTED
 		_:
 			return TerminalState.ACTIVE

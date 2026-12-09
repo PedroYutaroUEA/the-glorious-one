@@ -23,6 +23,13 @@ const PRESETS: Dictionary = {
 		"accent_color": Color("#FF9933"),
 		"allow_explore": false,
 	},
+	GameState.EndingType.PROTOCOL_RUPTURE: {
+		"title": "FIM 3 — RUPTURA DE PROTOCOLO",
+		"subtitle": "Restauração integral de Alpha-5 concluída em 100%.",
+		"epilogue": "Sem a interferência do GUIA_OS, o Núcleo Nexus concluiu a reversão completa do protocolo. O filtro perceptual foi removido e Alpha-5 respira em cores vivas.",
+		"accent_color": Color("#5CF2FF"),
+		"allow_explore": true,
+	},
 }
 
 # Kept false during Block 3.5 (Ending 1 & 2 campaign triggers belong to Block 4).
@@ -74,8 +81,20 @@ func present_ending(
 	overrides: Dictionary = {}
 ) -> bool:
 	if ending_type == GameState.EndingType.NONE or ending_type == GameState.EndingType.PROTOCOL_RUPTURE:
-		# Ending 3 (PROTOCOL_RUPTURE) remains owned exclusively by EndingThreeScreen.
+		# Ending 3 (PROTOCOL_RUPTURE) via present_ending() stays rejected for EndingThreeScreen compatibility;
+		# True Ending 3 (100% Nexus restoration) invokes present_true_ending_three() explicitly.
 		return false
+	return _show_ending_card(ending_type, overrides)
+
+
+func present_true_ending_three(overrides: Dictionary = {}) -> bool:
+	return _show_ending_card(GameState.EndingType.PROTOCOL_RUPTURE, overrides)
+
+
+func _show_ending_card(
+	ending_type: GameState.EndingType,
+	overrides: Dictionary = {}
+) -> bool:
 
 	var base_cfg: Dictionary = PRESETS.get(ending_type, {}) as Dictionary
 	var title_text: String = String(overrides.get("title", base_cfg.get("title", "FIM")))
@@ -96,17 +115,29 @@ func present_ending(
 		if GameState.total_surface_mobs > 0
 		else "%d" % GameState.mobs_converted
 	)
-	_stats_label.text = (
-		"DIA %02d   |   Habitantes normalizados: %s   |   Memórias: %d\n"
-		+ "DOIs (Decriptados): %d/%d   |   Chave Quântica: %s"
-	) % [
-		TimeManager.day_count,
-		mob_stat,
-		GameState.collected_memories.size(),
-		GameState.get_decrypted_document_count(),
-		GameState.get_collected_document_count(),
-		"SIM" if GameState.has_quantum_key else "NÃO",
-	]
+	if ending_type == GameState.EndingType.PROTOCOL_RUPTURE:
+		_stats_label.text = (
+			"RESTAURAÇÃO NEXUS: %d%%   |   GUIA_OS.exe: ENCERRADO   |   DIA %02d\n"
+			+ "Habitantes normalizados: %s   |   Relíquias: %d/4   |   DOIs Decriptados: %d"
+		) % [
+			maxi(GameState.nexus_restoration_percent, 100),
+			TimeManager.day_count,
+			mob_stat,
+			GameState.get_collected_relic_count(),
+			GameState.get_decrypted_document_count(),
+		]
+	else:
+		_stats_label.text = (
+			"DIA %02d   |   Habitantes normalizados: %s   |   Memórias: %d\n"
+			+ "DOIs (Decriptados): %d/%d   |   Chave Quântica: %s"
+		) % [
+			TimeManager.day_count,
+			mob_stat,
+			GameState.collected_memories.size(),
+			GameState.get_decrypted_document_count(),
+			GameState.get_collected_document_count(),
+			"SIM" if GameState.has_quantum_key else "NÃO",
+		]
 
 	visible = true
 	get_tree().paused = true

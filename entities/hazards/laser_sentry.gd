@@ -31,6 +31,7 @@ signal state_changed(new_state: State)
 var current_state: State = State.IDLE
 var _state_timer: float = 0.0
 var _muzzle_origin: Vector2 = Vector2(0.0, 6.0)
+var _permanently_disabled: bool = false
 
 
 func _ready() -> void:
@@ -55,6 +56,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _permanently_disabled:
+		return
+
 	_state_timer -= delta
 	if _state_timer <= 0.0:
 		_advance_to_next_state()
@@ -67,7 +71,22 @@ func _physics_process(delta: float) -> void:
 
 
 func receive_correction_pulse(_origin: Vector2) -> void:
+	if _permanently_disabled:
+		return
 	_enter_state(State.DISABLED)
+
+
+func is_permanently_disabled() -> bool:
+	return _permanently_disabled
+
+
+func set_permanently_disabled(disabled: bool) -> void:
+	_permanently_disabled = disabled
+	if _permanently_disabled:
+		_enter_state(State.DISABLED)
+		_state_timer = 0.0
+		_disabled_sparks.visible = false
+		_disabled_sparks.stop()
 
 
 func get_persistent_id() -> StringName:
@@ -84,10 +103,15 @@ func export_state() -> Dictionary:
 	return {
 		"state": int(current_state),
 		"state_timer": maxf(_state_timer, 0.0),
+		"permanently_disabled": _permanently_disabled,
 	}
 
 
 func restore_state(state: Dictionary) -> void:
+	if bool(state.get("permanently_disabled", false)):
+		set_permanently_disabled(true)
+		return
+	_permanently_disabled = false
 	var raw_state: int = int(state.get("state", State.IDLE))
 	var clamped_state: State = clampi(raw_state, State.IDLE, State.DISABLED) as State
 	_enter_state(clamped_state)
@@ -205,7 +229,7 @@ func _update_beam_geometry() -> void:
 
 
 func _apply_beam_damage() -> void:
-	if current_state != State.FIRE or not _beam_line.visible:
+	if current_state != State.FIRE or not _beam_line.visible or not _beam_hitbox.monitoring:
 		return
 	for body: Node2D in _beam_hitbox.get_overlapping_bodies():
 		if body.has_method(&"apply_instant_damage"):

@@ -29,6 +29,10 @@ signal consolidation_completed_changed(completed: bool)
 signal truth_discovered_changed(discovered: bool)
 signal contingency_access_changed(access_id: StringName, unlocked: bool)
 signal nexus_bridge_state_changed(extended: bool)
+signal nexus_restoration_changed(percent: int, interrupted_once: bool)
+signal nexus_terminal_interacted(terminal_id: StringName)
+signal nexus_betrayal_triggered()
+signal nexus_restoration_completed()
 signal false_memory_collected(memory_id: StringName, total_collected: int)
 signal document_collected(doc_id: StringName, title: String, doi: String, total_collected: int)
 signal document_decrypted(doc_id: StringName, doi: String, total_decrypted: int)
@@ -90,6 +94,8 @@ var truth_discovered: bool = false
 var abyss_access_unlocked: bool = false
 var upper_bunker_access_unlocked: bool = false
 var nexus_bridge_extended: bool = false
+var nexus_restoration_percent: int = 0
+var nexus_interrupted_once: bool = false
 var current_room_is_dead_zone: bool = false
 var is_ending_sequence_active: bool = false
 var active_no_drop_world_rects: Array[Rect2] = []
@@ -522,6 +528,48 @@ func set_nexus_bridge_extended(extended: bool) -> void:
 		return
 	nexus_bridge_extended = extended
 	nexus_bridge_state_changed.emit(extended)
+
+
+func notify_nexus_terminal_interacted(terminal_id: StringName) -> void:
+	nexus_terminal_interacted.emit(terminal_id)
+
+
+func set_nexus_restoration_progress(percent: int, interrupted_once: bool) -> void:
+	var norm_pct: int = 0
+	if percent >= 100:
+		norm_pct = 100
+	elif percent >= 50:
+		norm_pct = 50
+	if nexus_restoration_percent == norm_pct and nexus_interrupted_once == interrupted_once:
+		return
+	nexus_restoration_percent = norm_pct
+	nexus_interrupted_once = interrupted_once
+	nexus_restoration_changed.emit(nexus_restoration_percent, nexus_interrupted_once)
+
+
+func mark_nexus_interrupted_at_half() -> void:
+	var next_pct: int = maxi(nexus_restoration_percent, 50)
+	if next_pct >= 100:
+		next_pct = 50
+	var changed: bool = (nexus_restoration_percent != next_pct or not nexus_interrupted_once)
+	nexus_restoration_percent = next_pct
+	nexus_interrupted_once = true
+	set_terminal_state(&"s3_nexus_terminal", &"interrupted_50")
+	if changed:
+		nexus_restoration_changed.emit(nexus_restoration_percent, nexus_interrupted_once)
+	nexus_betrayal_triggered.emit()
+
+
+func mark_nexus_restoration_completed() -> void:
+	var changed: bool = (nexus_restoration_percent != 100)
+	nexus_restoration_percent = 100
+	nexus_interrupted_once = true
+	set_terminal_state(&"s3_nexus_terminal", &"completed_100")
+	if active_ending == EndingType.NONE:
+		trigger_ending(EndingType.PROTOCOL_RUPTURE)
+	if changed:
+		nexus_restoration_changed.emit(nexus_restoration_percent, nexus_interrupted_once)
+	nexus_restoration_completed.emit()
 
 
 func collect_false_memory(memory_id: StringName, memory_text: String = "") -> void:
@@ -1251,6 +1299,8 @@ func reset_state(new_seed: int = -1) -> void:
 	abyss_access_unlocked = false
 	upper_bunker_access_unlocked = false
 	nexus_bridge_extended = false
+	nexus_restoration_percent = 0
+	nexus_interrupted_once = false
 	current_room_is_dead_zone = false
 	is_ending_sequence_active = false
 	active_no_drop_world_rects.clear()

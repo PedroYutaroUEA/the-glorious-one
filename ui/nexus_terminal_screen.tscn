@@ -1,0 +1,164 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://ui/nexus_terminal_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/crt_frame.png" id="2_crt_frame"]
+
+[node name="NexusTerminalScreen" type="CanvasLayer"]
+process_mode = 3
+layer = 16
+visible = false
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0156863, 0.0392157, 0.0313726, 0.86)
+
+[node name="PanelRoot" type="Control" parent="Root"]
+offset_left = 136.0
+offset_top = 66.0
+offset_right = 1144.0
+offset_bottom = 654.0
+
+[node name="CrtNinePatch" type="NinePatchRect" parent="Root/PanelRoot"]
+texture_filter = 1
+offset_right = 336.0
+offset_bottom = 196.0
+scale = Vector2(3, 3)
+mouse_filter = 2
+texture = ExtResource("2_crt_frame")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="HeaderLabel" type="Label" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 28.0
+offset_right = 680.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.960784, 0.92549, 1)
+theme_override_font_sizes/font_size = 18
+text = "NÚCLEO NEXUS // TERMINAL DE REVERSÃO"
+
+[node name="StatusLabel" type="Label" parent="Root/PanelRoot"]
+offset_left = 684.0
+offset_top = 30.0
+offset_right = 972.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_font_sizes/font_size = 14
+text = "RESTAURAÇÃO: 0%"
+horizontal_alignment = 2
+
+[node name="HeaderRule" type="ColorRect" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 60.0
+offset_right = 972.0
+offset_bottom = 63.0
+mouse_filter = 2
+color = Color(0.360784, 0.94902, 1, 0.55)
+
+[node name="TitleLabel" type="Label" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 82.0
+offset_right = 972.0
+offset_bottom = 116.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "MÓDULO DE REVERSÃO // PURGE.IMG"
+
+[node name="BodyLabel" type="Label" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 128.0
+offset_right = 972.0
+offset_bottom = 344.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.345098, 0.94902, 0.529412, 1)
+theme_override_font_sizes/font_size = 16
+text = "..."
+autowrap_mode = 3
+
+[node name="ProgressBox" type="Control" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 356.0
+offset_right = 972.0
+offset_bottom = 456.0
+mouse_filter = 2
+
+[node name="ProgressTrack" type="ColorRect" parent="Root/PanelRoot/ProgressBox"]
+offset_top = 14.0
+offset_right = 936.0
+offset_bottom = 42.0
+mouse_filter = 2
+color = Color(0.06, 0.12, 0.14, 0.95)
+
+[node name="ProgressFill" type="ColorRect" parent="Root/PanelRoot/ProgressBox/ProgressTrack"]
+offset_left = 3.0
+offset_top = 3.0
+offset_right = 3.0
+offset_bottom = 25.0
+mouse_filter = 2
+color = Color(0.360784, 0.94902, 1, 1)
+
+[node name="ProgressLabel" type="Label" parent="Root/PanelRoot/ProgressBox"]
+offset_top = 52.0
+offset_right = 936.0
+offset_bottom = 84.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "[--------------------]   0%   |   00.0s / 10.0s"
+
+[node name="FooterRule" type="ColorRect" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 496.0
+offset_right = 972.0
+offset_bottom = 499.0
+mouse_filter = 2
+color = Color(0.360784, 0.94902, 1, 0.55)
+
+[node name="FooterAlert" type="Label" parent="Root/PanelRoot"]
+offset_left = 36.0
+offset_top = 514.0
+offset_right = 520.0
+offset_bottom = 552.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_font_sizes/font_size = 13
+text = "AGUARDANDO CONFIRMAÇÃO..."
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="ActionButton" type="Button" parent="Root/PanelRoot"]
+offset_left = 532.0
+offset_top = 512.0
+offset_right = 746.0
+offset_bottom = 552.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.360784, 0.94902, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "[ENTER] EXECUTAR"
+
+[node name="CloseButton" type="Button" parent="Root/PanelRoot"]
+offset_left = 758.0
+offset_top = 512.0
+offset_right = 972.0
+offset_bottom = 552.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.901961, 0.960784, 0.92549, 1)
+theme_override_font_sizes/font_size = 14
+text = "[ESC / E] FECHAR"

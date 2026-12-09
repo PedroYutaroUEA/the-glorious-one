@@ -51,6 +51,7 @@ const SURFACE_QUOTA_ROOM_IDS: Array[StringName] = [
 @onready var _hostile_controller: HostileEncounterController = $HostileEncounterController
 @onready var _relic_inspect_screen: RelicInspectScreen = $RelicInspectScreen
 @onready var _rsa_screen: RSATerminalScreen = $RSATerminalScreen
+@onready var _nexus_screen: NexusTerminalScreen = $NexusTerminalScreen
 @onready var _ending_screen: EndingThreeScreen = $EndingThreeScreen
 @onready var _unified_ending_screen: EndingScreen = $EndingScreen
 @onready var _pause_menu: PauseMenu = $PauseMenu
@@ -75,6 +76,7 @@ var _room_order: Array[StringName] = [
 	&"s2_abyss_precipice",
 	&"s3_nexus_shaft",
 	&"s3_nexus_corridor",
+	&"s3_nexus_chamber",
 	&"s2_ruins_detour",
 	&"s2_ruins_depths",
 	&"s2_truth_sanctuary",
@@ -139,11 +141,17 @@ func _ready() -> void:
 			_ending_screen,
 			_unified_ending_screen,
 			_transition_curtain,
-			_relic_inspect_screen
+			_relic_inspect_screen,
+			_nexus_screen
 		)
 	if _rsa_screen != null:
 		_rsa_screen.terminal_opened.connect(_on_modal_overlay_toggled)
 		_rsa_screen.terminal_closed.connect(_on_modal_overlay_toggled)
+	if _nexus_screen != null:
+		_nexus_screen.terminal_opened.connect(_on_nexus_overlay_opened)
+		_nexus_screen.terminal_closed.connect(_on_nexus_overlay_closed)
+		_nexus_screen.betrayal_sequence_finished.connect(_on_nexus_betrayal_sequence_finished)
+		_nexus_screen.restoration_completed_confirmed.connect(_on_nexus_restoration_completed_confirmed)
 	if _relic_inspect_screen != null:
 		_relic_inspect_screen.inspect_opened.connect(_on_inspect_overlay_opened)
 		_relic_inspect_screen.inspect_closed.connect(_on_inspect_overlay_closed)
@@ -222,12 +230,38 @@ func _sync_debug_canvas_visibility() -> void:
 	if _debug_canvas == null or not is_instance_valid(_debug_canvas):
 		return
 	var crt_open: bool = _rsa_screen != null and is_instance_valid(_rsa_screen) and _rsa_screen.is_terminal_open()
+	var nexus_open: bool = _nexus_screen != null and is_instance_valid(_nexus_screen) and _nexus_screen.is_terminal_open()
 	var inspect_open: bool = _relic_inspect_screen != null and is_instance_valid(_relic_inspect_screen) and _relic_inspect_screen.is_inspect_open()
-	_debug_canvas.visible = _debug_overlay_user_enabled and not crt_open and not inspect_open
+	_debug_canvas.visible = _debug_overlay_user_enabled and not crt_open and not nexus_open and not inspect_open
 
 
 func _on_modal_overlay_toggled(_flag: bool) -> void:
 	_sync_debug_canvas_visibility()
+
+
+func _on_nexus_overlay_opened() -> void:
+	_sync_debug_canvas_visibility()
+
+
+func _on_nexus_overlay_closed() -> void:
+	_sync_debug_canvas_visibility()
+
+
+func _on_nexus_betrayal_sequence_finished() -> void:
+	var room_corr: BaseRoom = _rooms.get(&"s3_nexus_corridor", null) as BaseRoom
+	if room_corr != null and _player != null:
+		var dest_pos: Vector2 = room_corr.get_spawn_position(&"boss_entry")
+		_commit_room_switch(room_corr, dest_pos, true)
+		_player.set_transition_frozen(false)
+		_player.velocity = Vector2.ZERO
+		_player.facing_direction = -1
+	if not GuideManager.is_terminated and _player != null:
+		GuideManager.trigger_hostile_mode(_player.global_position)
+
+
+func _on_nexus_restoration_completed_confirmed() -> void:
+	if _ending_screen != null and not _ending_screen.is_crash_visible():
+		_ending_screen.present_critical_crash_ending()
 
 
 func _on_inspect_overlay_opened(_relic_id: StringName) -> void:
@@ -351,6 +385,16 @@ func _restore_sentries_state(sentries_data: Dictionary) -> void:
 					child.call(&"restore_state", sentries_data[sid])
 
 
+func _disable_all_sentries_permanently() -> void:
+	for room_val: Variant in _rooms.values():
+		var room: BaseRoom = room_val as BaseRoom
+		if room == null or room.entities_container == null:
+			continue
+		for child: Node in room.entities_container.get_children():
+			if child.is_in_group(&"laser_sentries") and child.has_method(&"set_permanently_disabled"):
+				child.call(&"set_permanently_disabled", true)
+
+
 func _on_hostile_encounter_started(_core_box: HostileDialogBox) -> void:
 	SaveManager.request_autosave(&"bossfight_started")
 
@@ -466,6 +510,7 @@ func _build_campaign_rooms() -> void:
 	var room_audit: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3AuditVault") as BaseRoom
 	var room_nexus_shaft: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3NexusShaft") as BaseRoom
 	var room_nexus_corr: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3NexusCorridor") as BaseRoom
+	var room_nexus_chamber: BaseRoom = _rooms_container.get_node_or_null(^"RoomS3NexusChamber") as BaseRoom
 
 	if room_capsule != null:
 		_build_s1_capsule(room_capsule)
@@ -496,6 +541,9 @@ func _build_campaign_rooms() -> void:
 
 	if room_nexus_corr != null:
 		_build_s3_nexus_corridor(room_nexus_corr)
+
+	if room_nexus_chamber != null:
+		_build_s3_nexus_chamber(room_nexus_chamber)
 
 	for proc_room: BaseRoom in [room_cave, room_shaft, room_surf_w, room_surf_c, room_surf_e, room_ruins, room_depths]:
 		if proc_room == null:
@@ -545,6 +593,9 @@ func _build_campaign_rooms() -> void:
 
 	if room_nexus_corr != null:
 		room_nexus_corr.configure_edge_transition(&"TransitionLeft", &"s3_nexus_shaft", Vector2.LEFT, &"entry_right", 20.0)
+
+	if room_nexus_chamber != null:
+		room_nexus_chamber.configure_edge_transition(&"TransitionLeft", &"s3_nexus_corridor", Vector2.LEFT, &"entry_right", 20.0)
 
 	if room_ruins != null:
 		room_ruins.configure_edge_transition(&"TransitionLeft", &"s2_surface_central", Vector2.LEFT, &"entry_detour", 20.0)
@@ -644,6 +695,8 @@ func _build_s2_surface_outpost(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(784.0, 208.0))
 
 	var outpost_seed: int = GameState.get_room_seed(&"s2_surface_outpost")
@@ -715,6 +768,8 @@ func _build_s2_truth_sanctuary(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 
 	# Cultural mural mounted on background wall (non-collectible)
 	var mural: Sprite2D = Sprite2D.new()
@@ -823,6 +878,8 @@ func _build_s2_abyss_precipice(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
 
 	# Retractable solid bridge spanning chasm (x=256..608, top flush at y=208px)
@@ -912,6 +969,8 @@ func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
 
 	var sentry_c1: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
@@ -944,6 +1003,14 @@ func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 	tracking_c.mount_side = TrackingLaserSentry.MountSide.CEILING
 	tracking_c.position = Vector2(624.0, 38.0)
 	room.entities_container.add_child(tracking_c)
+
+	var sign_corr: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
+	sign_corr.name = "WarningSignBunkerLasers"
+	sign_corr.persistent_id = &"s3_corridor_laser_sign"
+	sign_corr.warning_title = "CONTENÇÃO ÓPTICA ATIVA — CUIDADO COM OS LASERS"
+	sign_corr.guide_warning_text = "Feixes de alta potência em patrulha. Os emissores sofrem sobrecarga temporária quando atingidos diretamente por descarga energética concentrada."
+	sign_corr.position = Vector2(128.0, 208.0)
+	room.entities_container.add_child(sign_corr)
 
 	var sensor_corr: PulseSensor = SCENE_PULSE_SENSOR.instantiate() as PulseSensor
 	sensor_corr.name = "CorridorPulseSensor"
@@ -986,6 +1053,8 @@ func _build_s3_bunker_vault(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 
 	var sentry_a: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	sentry_a.name = "LaserSentryA"
@@ -1080,6 +1149,8 @@ func _build_s3_upper_bunker(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
 
 	var sentry_u1: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
@@ -1154,6 +1225,8 @@ func _build_s3_audit_vault(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 
 	var sentry_av: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	sentry_av.name = "AuditSentryA"
@@ -1239,6 +1312,8 @@ func _build_s3_nexus_shaft(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(376.0, 688.0))
 
 	var shaft_sentry_top: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
@@ -1298,6 +1373,8 @@ func _build_s3_nexus_corridor(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
+	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 
 	var nc_sentry_a: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
 	nc_sentry_a.name = "NexusCorridorSentryA"
@@ -1339,16 +1416,48 @@ func _build_s3_nexus_corridor(room: BaseRoom) -> void:
 	root_door.position = Vector2(736.0, 208.0)
 	room.entities_container.add_child(root_door)
 
-	var nexus_stub: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
-	nexus_stub.name = "PortalNexusChamberStub"
-	nexus_stub.persistent_id = &"s3_nexus_chamber_stub"
-	nexus_stub.is_ground_hatch = false
-	nexus_stub.allow_stub_interaction = true
-	nexus_stub.target_room_id = &""
-	nexus_stub.portal_prompt_text = "[E] Câmara do Nexus (Acesso Liberado)"
-	nexus_stub.stub_message_text = "Comporta raiz destravada — entrada para s3_nexus_chamber pronta para a próxima etapa."
-	nexus_stub.position = Vector2(800.0, 208.0)
-	room.entities_container.add_child(nexus_stub)
+	var nexus_portal: RoomPortal = SCENE_ROOM_PORTAL.instantiate() as RoomPortal
+	nexus_portal.name = "PortalNexusChamber"
+	nexus_portal.persistent_id = &"s3_nexus_chamber_portal"
+	nexus_portal.is_ground_hatch = false
+	nexus_portal.allow_stub_interaction = false
+	nexus_portal.target_room_id = &"s3_nexus_chamber"
+	nexus_portal.target_spawn_id = &"entry_left"
+	nexus_portal.portal_prompt_text = "[E] Entrar na Câmara do Nexus"
+	nexus_portal.position = Vector2(800.0, 208.0)
+	room.entities_container.add_child(nexus_portal)
+
+
+func _build_s3_nexus_chamber(room: BaseRoom) -> void:
+	room.set_terrain_tileset(TS_SECTOR_3)
+	room.sector = GameState.SectorId.HIDDEN_TERMINAL
+	room.is_sheltered = true
+	room.has_foreground = true
+	room.fg_profile = BaseRoom.FGProfile.FG_BOX
+
+	var cells: Array[Vector2i] = []
+	_append_rect_cells(cells, 0, 0, 27, 2)    # Ceiling
+	_append_rect_cells(cells, 0, 2, 2, 7)     # Left wall above doorway (y=9..12 open)
+	_append_rect_cells(cells, 25, 2, 2, 11)   # Sealed eastern chamber wall
+	_append_rect_cells(cells, 0, 13, 27, 2)   # Floor (feet y=208px)
+	room.paint_terrain_cells(cells)
+
+	for bx: int in [5, 10, 16, 21]:
+		room.paint_decorative_tile(Vector2i(bx, 11), 0)
+		room.paint_decorative_tile(Vector2i(bx, 12), 1)
+	room.paint_decorative_tile(Vector2i(13, 6), 2)
+	room.paint_decorative_tile(Vector2i(18, 6), 2)
+
+	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
+	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+
+	var nexus_term: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
+	nexus_term.name = "NexusTerminal"
+	nexus_term.persistent_id = &"s3_nexus_terminal"
+	nexus_term.terminal_mode = RSATerminal.TerminalMode.NEXUS_RESTORE
+	nexus_term.initial_state = RSATerminal.TerminalState.ACTIVE
+	nexus_term.position = Vector2(288.0, 208.0)
+	room.entities_container.add_child(nexus_term)
 
 
 func _populate_procgen_room(room: BaseRoom, seed_val: int) -> ProcGenCore.ProcGenResult:

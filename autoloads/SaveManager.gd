@@ -73,6 +73,8 @@ func _connect_autosave_signals() -> void:
 		GameState.consolidation_completed_changed.connect(_on_consolidation_completed_changed)
 	if not GameState.nexus_bridge_state_changed.is_connected(_on_nexus_bridge_state_changed):
 		GameState.nexus_bridge_state_changed.connect(_on_nexus_bridge_state_changed)
+	if not GameState.nexus_restoration_changed.is_connected(_on_nexus_restoration_changed):
+		GameState.nexus_restoration_changed.connect(_on_nexus_restoration_changed)
 	if not GameState.document_collected.is_connected(_on_document_collected):
 		GameState.document_collected.connect(_on_document_collected)
 	if not GameState.document_decrypted.is_connected(_on_document_decrypted):
@@ -381,6 +383,8 @@ func build_save_payload() -> Dictionary:
 			"abyss_access_unlocked": bool(GameState.abyss_access_unlocked),
 			"upper_bunker_access_unlocked": bool(GameState.upper_bunker_access_unlocked),
 			"nexus_bridge_extended": bool(GameState.nexus_bridge_extended),
+			"nexus_restoration_percent": int(GameState.nexus_restoration_percent),
+			"nexus_interrupted_once": bool(GameState.nexus_interrupted_once),
 			"active_ending": String(ENDING_NAMES.get(GameState.active_ending, "NONE")),
 			"collected_memories": memories_out,
 			"collected_memory_texts": memory_texts_out,
@@ -572,6 +576,8 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 			"abyss_access_unlocked": bool(gs_dict.get("abyss_access_unlocked", bool(gs_dict.get("truth_discovered", false)))),
 			"upper_bunker_access_unlocked": bool(gs_dict.get("upper_bunker_access_unlocked", bool(gs_dict.get("truth_discovered", false)))),
 			"nexus_bridge_extended": bool(gs_dict.get("nexus_bridge_extended", false)),
+			"nexus_restoration_percent": _normalize_nexus_percent(gs_dict.get("nexus_restoration_percent", 0)),
+			"nexus_interrupted_once": bool(gs_dict.get("nexus_interrupted_once", false)),
 			"active_ending": _parse_ending_type(gs_dict.get("active_ending", "NONE")),
 			"collected_memories": norm_memories,
 			"collected_memory_texts": norm_mem_texts,
@@ -623,6 +629,8 @@ func apply_autoload_state(data: Dictionary) -> void:
 	GameState.abyss_access_unlocked = bool(gs_data.get("abyss_access_unlocked", GameState.truth_discovered))
 	GameState.upper_bunker_access_unlocked = bool(gs_data.get("upper_bunker_access_unlocked", GameState.truth_discovered))
 	GameState.nexus_bridge_extended = bool(gs_data.get("nexus_bridge_extended", false))
+	GameState.nexus_restoration_percent = _normalize_nexus_percent(gs_data.get("nexus_restoration_percent", 0))
+	GameState.nexus_interrupted_once = bool(gs_data.get("nexus_interrupted_once", false))
 	GameState.active_ending = gs_data["active_ending"] as GameState.EndingType
 
 	GameState.collected_memories.clear()
@@ -765,6 +773,13 @@ func _on_consolidation_completed_changed(completed: bool) -> void:
 
 func _on_nexus_bridge_state_changed(_extended: bool) -> void:
 	request_autosave(&"nexus_bridge_state")
+
+
+func _on_nexus_restoration_changed(percent: int, _interrupted_once: bool) -> void:
+	if percent >= 100:
+		request_autosave(&"nexus_restoration_complete")
+	elif percent >= 50:
+		request_autosave(&"nexus_interrupted_50")
 
 
 func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _total: int) -> void:
@@ -951,6 +966,7 @@ func _normalize_sentries_map(raw: Variant) -> Dictionary:
 		var entry: Dictionary = {
 			"state": int(round(float(d.get("state", 0)))),
 			"state_timer": maxf(float(d.get("state_timer", 0.5)), 0.01),
+			"permanently_disabled": bool(d.get("permanently_disabled", false)),
 		}
 		if d.has("current_angle") and _is_numeric(d["current_angle"]):
 			entry["current_angle"] = float(d["current_angle"])
@@ -1083,6 +1099,17 @@ func _normalize_boss_dict(raw: Variant) -> Dictionary:
 		"core": core_out,
 		"minions": minions_out,
 	}
+
+
+func _normalize_nexus_percent(raw: Variant) -> int:
+	if not _is_numeric(raw):
+		return 0
+	var val: int = int(round(float(raw)))
+	if val >= 100:
+		return 100
+	if val >= 50:
+		return 50
+	return 0
 
 
 func _parse_sector_id(raw: Variant) -> GameState.SectorId:
