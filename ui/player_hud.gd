@@ -97,6 +97,7 @@ func _ready() -> void:
 		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
 		or GuideManager.is_terminated
 	)
+	visible = not GuideManager.is_terminated
 	_sync_all()
 
 
@@ -373,6 +374,7 @@ func _on_guide_mode_changed(_new_mode: GuideManager.GuideMode) -> void:
 
 func _on_guide_os_terminated() -> void:
 	_ending_three_active = true
+	visible = false
 	_sync_clock(TimeManager.get_normalized_time(), TimeManager.current_phase)
 	_sync_signal()
 

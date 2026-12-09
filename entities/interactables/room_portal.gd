@@ -77,6 +77,9 @@ func _on_contingency_access_changed(_access_id: StringName, _unlocked: bool) -> 
 
 
 func _on_interact(_actor: Node2D) -> void:
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
+		GameState.notify_interaction_prompt(true, "ACESSO BLOQUEADO — CONTENÇÃO DO GUIA_OS ATIVA.")
+		return
 	if _is_contingency_locked():
 		GuideManager.push_message(locked_message_text, GuideManager.MessageType.HINT, 3.0)
 		GameState.notify_interaction_prompt(true, locked_message_text)

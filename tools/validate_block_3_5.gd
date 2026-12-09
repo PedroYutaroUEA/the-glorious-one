@@ -476,10 +476,9 @@ func _test_ending_three_roundtrip_and_new_game_reset() -> void:
 	await get_tree().process_frame
 
 	var overlay4: GuideOverlay = main4.get_node(^"GuideOverlay") as GuideOverlay
-	var parallax4: SectorParallax = main4.get_node(^"SectorParallax") as SectorParallax
-	_assert(GuideManager.is_terminated, "Post-Ending 3 reload preserves GuideManager.is_terminated == true")
-	_assert(not overlay4.visible, "Post-Ending 3 reload keeps GuideOverlay OFF")
-	_assert(parallax4.current_climate_label == "FIM 3 (#FFFFFF)", "Post-Ending 3 reload keeps SectorParallax in FIM 3 (#FFFFFF)")
+	var player_hud4: PlayerHUD = main4.get_node(^"PlayerHUD") as PlayerHUD
+	_assert(GuideManager.is_terminated, "Post-Guide death reload preserves GuideManager.is_terminated == true")
+	_assert(not overlay4.visible and not player_hud4.visible, "Post-Guide death reload keeps GuideOverlay and PlayerHUD OFF")
 
 	main4.queue_free()
 	await get_tree().process_frame
@@ -543,18 +542,15 @@ func _test_escape_precedence_and_ending_screen() -> void:
 	await get_tree().create_timer(0.35).timeout
 	await get_tree().process_frame
 
-	# 4. EndingThreeScreen blocks PauseMenu (phase 1 & phase 3)
-	ending_three.start_shutdown_sequence()
+	# 4. EndingThreeScreen (Critical Crash Window) blocks PauseMenu and ignores [Esc]
+	ending_three.present_critical_crash_ending()
 	await get_tree().process_frame
-	_assert(pause_menu.is_escape_blocked(), "PauseMenu blocked during EndingThreeScreen shutdown")
+	_assert(pause_menu.is_escape_blocked(), "PauseMenu blocked during EndingThreeScreen critical crash")
 	Input.parse_input_event(_make_key_event(KEY_ESCAPE))
 	await get_tree().process_frame
-	_assert(not pause_menu.is_pause_open(), "[Esc] does not open PauseMenu during EndingThreeScreen phase 1")
-	ending_three.finish_immediately_for_test()
-	await get_tree().process_frame
-	Input.parse_input_event(_make_key_event(KEY_ESCAPE))
-	await get_tree().process_frame
-	_assert(not ending_three.visible and not pause_menu.is_pause_open() and not get_tree().paused, "[Esc] on EndingThreeScreen phase 3 exits to explore without opening PauseMenu")
+	_assert(ending_three.is_crash_visible() and not pause_menu.is_pause_open(), "[Esc] consumed by EndingThreeScreen critical crash without closing or opening PauseMenu")
+	ending_three.visible = false
+	get_tree().paused = false
 
 	# 5. Unified EndingScreen contract (Ending 1 & 2 ready, Ending 3 delegated)
 	_assert(not ending_screen.present_ending(GameState.EndingType.PROTOCOL_RUPTURE), "EndingScreen rejects PROTOCOL_RUPTURE (owned by EndingThreeScreen)")

@@ -224,13 +224,8 @@ func _on_box_destroyed(box: HostileDialogBox, was_core: bool) -> void:
 
 	# Ensure player focus/input is completely clean after destroying boxes
 	get_viewport().gui_release_focus()
+	GuideManager.terminate_guide_os()
 	encounter_completed.emit()
-
-	if _ending_screen != null and is_instance_valid(_ending_screen):
-		_ending_screen.start_shutdown_sequence()
-	else:
-		GuideManager.terminate_guide_os()
-		GameState.trigger_ending(GameState.EndingType.PROTOCOL_RUPTURE)
 
 
 func _compute_safe_spawn_pos(

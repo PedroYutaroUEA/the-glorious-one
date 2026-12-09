@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://ui/ending_screen.tscn" id="15_ending_screen"]
 [ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="16_pause_menu"]
 [ext_resource type="PackedScene" path="res://ui/relic_inspect_screen.tscn" id="17_relic_inspect"]
+[ext_resource type="PackedScene" path="res://ui/nexus_terminal_screen.tscn" id="18_nexus_screen"]
 
 [node name="Main" type="Node2D" unique_id=267237155]
 script = ExtResource("1_world_controller_script")
@@ -218,6 +219,17 @@ has_foreground = true
 fg_profile = 3
 bg_variant_override = 1
 
+[node name="RoomS3NexusChamber" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(10080, 0)
+room_id = &"s3_nexus_chamber"
+sector = 3
+room_size = Vector2(432, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 1
+bg_variant_override = 0
+
 [node name="Player" parent="." unique_id=1020383970 instance=ExtResource("4_player")]
 position = Vector2(96, 208)
 
@@ -243,6 +255,8 @@ script = ExtResource("9_hostile_controller")
 [node name="RelicInspectScreen" parent="." instance=ExtResource("17_relic_inspect")]
 
 [node name="RSATerminalScreen" parent="." unique_id=1310813720 instance=ExtResource("12_rsa_screen")]
+
+[node name="NexusTerminalScreen" parent="." instance=ExtResource("18_nexus_screen")]
 
 [node name="EndingThreeScreen" parent="." unique_id=1695112518 instance=ExtResource("13_ending_three")]
 

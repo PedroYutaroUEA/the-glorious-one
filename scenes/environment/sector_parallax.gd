@@ -89,8 +89,8 @@ func _ready() -> void:
 	_calibrate_parallax_for_room(Rect2(0.0, 0.0, TILE_WIDTH, TILE_HEIGHT), _pending_fg_profile, 0)
 
 	TimeManager.phase_changed.connect(_on_time_phase_changed)
-	GuideManager.guide_os_terminated.connect(_on_guide_os_terminated)
 	GameState.ending_triggered.connect(_on_ending_triggered)
+	GameState.nexus_restoration_completed.connect(_on_nexus_restoration_completed)
 	if sync_with_game_state:
 		GameState.room_changed.connect(_on_room_changed)
 	if not RenderingServer.frame_pre_draw.is_connected(sync_to_camera):
@@ -98,7 +98,7 @@ func _ready() -> void:
 
 	_ending_three_active = (
 		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
-		or GuideManager.is_terminated
+		or GameState.nexus_restoration_percent >= 100
 	)
 	_apply_climate_color(TimeManager.current_phase, true)
 	sync_to_camera()
@@ -311,7 +311,7 @@ func _on_time_phase_changed(phase: TimeManager.Phase) -> void:
 	_apply_climate_color(phase, false)
 
 
-func _on_guide_os_terminated() -> void:
+func _on_nexus_restoration_completed() -> void:
 	_ending_three_active = true
 	_apply_climate_color(TimeManager.current_phase, false)
 

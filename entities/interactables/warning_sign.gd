@@ -39,5 +39,5 @@ func _on_interact(_actor: Node2D) -> void:
 	var full_text: String = "%s | %s" % [warning_title, guide_warning_text]
 	GameState.mark_warning_sign_triggered(sign_id)
 	GuideManager.push_warning(full_text, 3.5)
-	GameState.notify_warning_sign(sign_id, warning_title, true)
+	GameState.notify_warning_sign(sign_id, full_text, true)
 	print("[WarningSign] Read [E]: ", sign_id, " -> ", warning_title)
