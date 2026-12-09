@@ -96,8 +96,12 @@ var upper_bunker_access_unlocked: bool = false
 var nexus_bridge_extended: bool = false
 var nexus_restoration_percent: int = 0
 var nexus_interrupted_once: bool = false
+var obedience_ending_seen: bool = false
 var current_room_is_dead_zone: bool = false
 var is_ending_sequence_active: bool = false
+var last_safe_entry_room_id: StringName = &""
+var last_safe_entry_pos: Vector2 = Vector2.ZERO
+var has_last_safe_entry: bool = false
 var active_no_drop_world_rects: Array[Rect2] = []
 var collected_memories: Array[StringName] = []
 var collected_memory_texts: Dictionary = {}
@@ -249,6 +253,7 @@ func register_mob_converted() -> void:
 		quota_total > 0
 		and quota_converted >= quota_total
 		and not truth_discovered
+		and not obedience_ending_seen
 		and active_ending == EndingType.NONE
 		and not GuideManager.is_terminated
 		and GuideManager.current_mode != GuideManager.GuideMode.HOSTILE
@@ -447,8 +452,10 @@ func evaluate_consolidation_requirements() -> Dictionary:
 			var d_str: String = String(info.get("doi", ""))
 			if not d_str.is_empty():
 				doi_code = d_str
+		elif doc_id == &"doc_s1_shaft_doi":
+			doi_code = "REG-A5 // BIO-01"
 		elif doc_id == &"doc_s2_depths_doi":
-			doi_code = "10.48550/arXiv.2026.ALPHA5-DOC01"
+			doi_code = "REG-A5 // ARQ-02"
 		var doi_tag: String = "[DECRIPTADO]" if both_ok else ("[CIFRADO RSA-4096]" if collected_now else "[AUSENTE]")
 		items.append({
 			"id": doc_id,
@@ -899,39 +906,39 @@ func request_inspect_selected_item() -> bool:
 			meta["title"] = "Fragmento de Memória"
 			meta["art_path"] = "res://assets/sprites/collectibles/false_memory.png"
 			meta["art_region"] = Rect2(0.0, 0.0, 16.0, 16.0)
-			meta["guide_caption"] = "REGISTRO COGNITIVO AUTORIZADO — Memória de referência da Missão Alpha-5. Manter em cache para estabilidade."
+			meta["guide_caption"] = "REGISTRO COGNITIVO AUTORIZADO — Diretriz de missão pré-carregada pelo GUIA_OS. Mantenha em memória."
 			meta["truth_caption"] = (
-				"\"%s\" — A cena soa familiar, mas os detalhes visuais parecem sintéticos e fora de época." % mem_text
+				"\"%s\" — A frase repete comandos operacionais em padrão artificial, sem qualquer lembrança sensorial real." % mem_text
 				if not mem_text.is_empty()
-				else "Registro mnemônico com bordas sintéticas e timestamps inconsistentes com a superfície."
+				else "Registro mnemônico com sintaxe artificial e timestamps inconsistentes."
 			)
 		&"quantum_key":
 			meta["title"] = "Chave Quântica"
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_quantum_key.png"
-			meta["guide_caption"] = "DISPOSITIVO NÃO AUTORIZADO — Hardware criptográfico obsoleto. Risco de corrupção. Descarte com [G]."
-			meta["truth_caption"] = "Chave física de decriptação RSA em liga desgastada. Compatível com terminais antigos do Bunker."
+			meta["guide_caption"] = "DISPOSITIVO NÃO AUTORIZADO — Hardware criptográfico obsoleto. Descarte imediatamente com [G]."
+			meta["truth_caption"] = "Chave física de fatoração RSA-4096. Necessária para abrir cartuchos cifrados nas estações do Bunker e autenticar arquivos selados."
 		&"complementary_key":
 			meta["title"] = "Chave Quântica Complementar"
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_complementary_key.png"
-			meta["guide_caption"] = "HARDWARE NÃO HOMOLOGADO — Conector criptográfico paralelo. Descarte com [G]."
-			meta["truth_caption"] = "Módulo complementar de dupla pinagem quântica. Projetado para parear com a Chave Quântica em arquivos selados."
+			meta["guide_caption"] = "HARDWARE NÃO HOMOLOGADO — Conector criptográfico paralelo. Descarte imediatamente com [G]."
+			meta["truth_caption"] = "Módulo secundário de dupla pinagem quântica. Pareia com a Chave Quântica para destravar o arquivo submerso das Ruínas."
 		&"access_module":
 			meta["title"] = "Cartão de Acesso"
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_access_module.png"
-			meta["guide_caption"] = "CREDENCIAL RESTRITA — Módulo de manutenção desativado pelo GUIA_OS. Setores inferiores são restritos."
-			meta["truth_caption"] = "Cartão magnético industrial intacto. Capaz de liberar comportas seladas no Setor 3."
+			meta["guide_caption"] = "CREDENCIAL RESTRITA — Módulo de manutenção desativado pelo GUIA_OS. Setores subterrâneos bloqueados."
+			meta["truth_caption"] = "Credencial industrial de manutenção intacta. Libera comportas de acesso restrito ao Setor 3 e ao perímetro leste."
 		&"root_card":
 			meta["title"] = "Cartão de Acesso Root"
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_root_card.png"
 			meta["guide_caption"] = "CREDENCIAL NÃO INDEXADA // NÍVEL-0 — Assinatura fora da tabela de roteamento do GUIA_OS."
-			meta["truth_caption"] = "CREDENCIAL NÍVEL-0 // NX-ROOT. Cartão monolítico selado com chaveamento de baixa camada. Sem coordenadas ou instruções gravadas."
+			meta["truth_caption"] = "CREDENCIAL NÍVEL-0 // NX-ROOT. Cartão mestre de baixa camada emitido pela auditoria para destravar comportas de isolamento profundo."
 		&"restore_drive":
 			meta["title"] = "Pendrive de Restauração"
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_restore_drive.png"
-			meta["guide_caption"] = "VOLUME EXTERNO BLOQUEADO // PURGE.IMG — Partição somente leitura sem assinatura autorizada."
-			meta["truth_caption"] = "MÓDULO DE REVERSÃO // PURGE.IMG. Pacote binário lacrado por checksum de auditoria. Ponto de montagem não especificado."
+			meta["guide_caption"] = "VOLUME EXTERNO BLOQUEADO // PURGE.IMG — Partição não assinada pelo GUIA_OS."
+			meta["truth_caption"] = "MÓDULO DE REVERSÃO // PURGE.IMG. Imagem de firmware bruto projetada para sobrescrever o protocolo de contenção em um terminal de núcleo compatível."
 		&"data_document":
-			var doc_title: String = String(meta.get("title", "Pendrive DOI"))
+			var doc_title: String = String(meta.get("title", "Cartucho de Dados"))
 			var doc_doi: String = String(meta.get("doi", ""))
 			var is_dec: bool = is_document_decrypted(item_id)
 			if collected_documents.has(item_id):
@@ -942,19 +949,29 @@ func request_inspect_selected_item() -> bool:
 			meta["title"] = "%s [DECRIPTADO]" % doc_title if is_dec else doc_title
 			meta["art_path"] = "res://assets/sprites/ui/hud_icon_pendrive.png"
 			if is_dec:
-				meta["guide_caption"] = "MÍDIA COMPROMETIDA — Bloqueio criptográfico violado localmente. Descarte com [G]."
-				meta["truth_caption"] = (
-					"[DECRIPTADO // %s]\nRegistro biológico de campo: zero anomalias patológicas na fauna nativa; conversão pelo Pulso de Correção apaga traços individuais." % doc_doi
-					if not doc_doi.is_empty()
-					else "[DECRIPTADO]\nRegistro biológico de campo: zero anomalias patológicas na fauna nativa."
-				)
+				meta["guide_caption"] = "MÍDIA COMPROMETIDA — Bloqueio criptográfico violado localmente. Descarte imediatamente com [G]."
+				if item_id == &"doc_s1_shaft_doi":
+					meta["truth_caption"] = "[DECRIPTADO // %s]\nLaudo de fauna: zero patologias ou agressividade natural em Alpha-5. O Pulso de Correção apaga traços biológicos nativos e força réplica no Padrão Gatoruja." % doc_doi
+				elif item_id == &"doc_s2_depths_doi":
+					meta["truth_caption"] = "[DECRIPTADO // %s]\nTelemetria interna: Unidade Meowl #07 é um construto eletromecânico sem metabolismo (água causa curto-circuito). O filtro óptico do GUIA_OS distorce o ambiente." % doc_doi
+				else:
+					meta["truth_caption"] = (
+						"[DECRIPTADO // %s]\nRegistro biológico de campo: zero anomalias patológicas na fauna nativa; conversão pelo Pulso de Correção apaga traços individuais." % doc_doi
+						if not doc_doi.is_empty()
+						else "[DECRIPTADO]\nRegistro biológico de campo: zero anomalias patológicas na fauna nativa."
+					)
 			else:
-				meta["guide_caption"] = "MÍDIA CONTAMINADA — Armazenamento externo fora da rede do Guia. Leitura bloqueada por segurança."
-				meta["truth_caption"] = (
-					"Unidade blindada (%s). Conteúdo cifrado em RSA-4096; requer chave física e terminal compatível." % doc_doi
-					if not doc_doi.is_empty()
-					else "Unidade blindada cifrada em RSA-4096. Requer chave física e terminal compatível."
-				)
+				meta["guide_caption"] = "MÍDIA NÃO HOMOLOGADA — Cartucho externo fora da rede do Guia. Leitura bloqueada por segurança."
+				if item_id == &"doc_s1_shaft_doi":
+					meta["truth_caption"] = "Cartucho blindado (%s) — Rótulo: 'Levantamento Biológico da Fauna'. Cifrado em RSA-4096; requer Chave Quântica e estação do Bunker." % doc_doi
+				elif item_id == &"doc_s2_depths_doi":
+					meta["truth_caption"] = "Cartucho blindado (%s) — Rótulo: 'Telemetria de Construto #07'. Cifrado em RSA-4096; requer Chave Quântica e estação do Bunker." % doc_doi
+				else:
+					meta["truth_caption"] = (
+						"Cartucho blindado (%s). Conteúdo cifrado em RSA-4096; requer chave física e terminal compatível." % doc_doi
+						if not doc_doi.is_empty()
+						else "Cartucho blindado cifrado em RSA-4096. Requer chave física e terminal compatível."
+					)
 		_:
 			return false
 
@@ -1274,8 +1291,28 @@ func notify_warning_sign(sign_id: StringName, text: String, via_interact: bool) 
 func trigger_ending(ending: EndingType) -> void:
 	if active_ending != EndingType.NONE or ending == EndingType.NONE:
 		return
+	if ending == EndingType.OBEDIENCE:
+		obedience_ending_seen = true
 	active_ending = ending
 	ending_triggered.emit(ending)
+
+
+func continue_exploring_after_obedience() -> void:
+	obedience_ending_seen = true
+	if active_ending == EndingType.OBEDIENCE:
+		active_ending = EndingType.NONE
+
+
+func set_last_safe_entry(room_id: StringName, pos: Vector2) -> void:
+	last_safe_entry_room_id = room_id
+	last_safe_entry_pos = pos
+	has_last_safe_entry = (room_id != &"")
+
+
+func clear_last_safe_entry() -> void:
+	last_safe_entry_room_id = &""
+	last_safe_entry_pos = Vector2.ZERO
+	has_last_safe_entry = false
 
 
 func reset_state(new_seed: int = -1) -> void:
@@ -1301,8 +1338,12 @@ func reset_state(new_seed: int = -1) -> void:
 	nexus_bridge_extended = false
 	nexus_restoration_percent = 0
 	nexus_interrupted_once = false
+	obedience_ending_seen = false
 	current_room_is_dead_zone = false
 	is_ending_sequence_active = false
+	last_safe_entry_room_id = &""
+	last_safe_entry_pos = Vector2.ZERO
+	has_last_safe_entry = false
 	active_no_drop_world_rects.clear()
 	collected_memories.clear()
 	collected_memory_texts.clear()

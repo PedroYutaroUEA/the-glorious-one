@@ -22,7 +22,7 @@ signal decrypted(terminal_id: StringName, doi: String)
 @export var required_mechanism_ids: Array[StringName] = []
 @export var require_all_mechanisms: bool = true
 @export var dossier_title: String = "DOSSIÊ ALPHA-5 — PROTOCOLO MEOWL"
-@export var dossier_doi: String = "10.48550/arXiv.2026.ALPHA5-MEOWL"
+@export var dossier_doi: String = "REG-A5 // NEXUS-00"
 
 @onready var _sprite: AnimatedSprite2D = $AnimatedSprite2D
 

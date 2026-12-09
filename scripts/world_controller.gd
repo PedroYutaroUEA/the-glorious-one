@@ -7,6 +7,7 @@ const TS_SECTOR_3: TileSet = preload("res://world/tileset_sector3.tres")
 const SCENE_LASER_SENTRY: PackedScene = preload("res://entities/hazards/laser_sentry.tscn")
 const SCENE_TRACKING_SENTRY: PackedScene = preload("res://entities/hazards/tracking_laser_sentry.tscn")
 const SCENE_MOB_PROJECTILE: PackedScene = preload("res://entities/hazards/mob_projectile.tscn")
+const SCENE_WATER_DRIP: PackedScene = preload("res://entities/hazards/water_drip_hazard.tscn")
 const SCENE_MOB_SMALL: PackedScene = preload("res://entities/mobs/mob_small.tscn")
 const SCENE_MOB_MEDIUM: PackedScene = preload("res://entities/mobs/mob_medium.tscn")
 const SCENE_WAKE_CAPSULE: PackedScene = preload("res://entities/interactables/wake_capsule.tscn")
@@ -34,10 +35,13 @@ const TEX_MOB_MEDIUM_HEAD_1: Texture2D = preload("res://assets/sprites/mobs/mob_
 const TEX_DUST_PARTICLE: Texture2D = preload("res://assets/sprites/weather/underground_dust.png")
 const DEV_MODE_ENABLED: bool = false
 const SURFACE_QUOTA_ROOM_IDS: Array[StringName] = [
+	&"s1_shaft",
 	&"s2_surface_west",
 	&"s2_surface_central",
 	&"s2_surface_east",
 	&"s2_surface_outpost",
+	&"s2_ruins_detour",
+	&"s2_ruins_depths",
 ]
 
 @export var initial_room_id: StringName = &"s1_capsule"
@@ -196,7 +200,7 @@ func _ready() -> void:
 			if _guide_director != null:
 				_guide_director.restore_state(pending_save.get("guide_director", {}) as Dictionary)
 				_guide_director.set_suppress_room_events(true)
-		_enter_room(start_room, target_spawn_pos, true, false)
+		_enter_room(start_room, target_spawn_pos, true, false, not is_continuing)
 
 	if is_continuing:
 		_finalize_continue_post_build(pending_save)
@@ -695,13 +699,14 @@ func _build_s2_surface_outpost(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
-	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
-	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(784.0, 208.0))
 
 	var outpost_seed: int = GameState.get_room_seed(&"s2_surface_outpost")
-	_spawn_mob_small(room, &"OutpostMobSmall_0", Vector2(248.0, 208.0), outpost_seed ^ 7919)
-	_spawn_mob_medium(room, &"OutpostMobMedium_1", Vector2(536.0, 208.0), outpost_seed ^ 15838, MobMedium.AttackStyle.HYBRID)
+	_spawn_mob_small(room, &"OutpostMobSmall_0", Vector2(204.0, 208.0), outpost_seed ^ 7919)
+	_spawn_mob_medium(room, &"OutpostMobMedium_1", Vector2(320.0, 208.0), outpost_seed ^ 15838, MobMedium.AttackStyle.RANGED)
+	_spawn_mob_medium(room, &"OutpostMobMedium_2", Vector2(436.0, 208.0), outpost_seed ^ 23757, MobMedium.AttackStyle.MELEE)
+	_spawn_mob_medium(room, &"OutpostMobMedium_3", Vector2(552.0, 208.0), outpost_seed ^ 31676, MobMedium.AttackStyle.HYBRID)
+	_spawn_mob_medium(room, &"OutpostMobMedium_4", Vector2(672.0, 208.0), outpost_seed ^ 39595, MobMedium.AttackStyle.HYBRID)
 
 	# Contingency Access #1 (unlocked upon truth_discovered -> leads east to s2_abyss_precipice)
 	var abyss_door: BulkheadDoor = SCENE_BULKHEAD_DOOR.instantiate() as BulkheadDoor
@@ -878,8 +883,6 @@ func _build_s2_abyss_precipice(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
-	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
-	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
 
 	# Retractable solid bridge spanning chasm (x=256..608, top flush at y=208px)
@@ -969,8 +972,6 @@ func _build_s3_bunker_corridor(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
-	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
-	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
 
 	var sentry_c1: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
@@ -1149,8 +1150,6 @@ func _build_s3_upper_bunker(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
-	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
-	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(808.0, 208.0))
 
 	var sentry_u1: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
@@ -1312,8 +1311,6 @@ func _build_s3_nexus_shaft(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
-	room.set_spawn_point(&"entry_right", Vector2(796.0, 208.0))
-	room.set_spawn_point(&"boss_entry", Vector2(684.0, 208.0))
 	room.set_spawn_point(&"entry_right", Vector2(376.0, 688.0))
 
 	var shaft_sentry_top: LaserSentry = SCENE_LASER_SENTRY.instantiate() as LaserSentry
@@ -1450,6 +1447,7 @@ func _build_s3_nexus_chamber(room: BaseRoom) -> void:
 
 	room.set_spawn_point(&"default", Vector2(96.0, 208.0))
 	room.set_spawn_point(&"entry_left", Vector2(56.0, 208.0))
+	room.set_spawn_point(&"terminal_respawn", Vector2(236.0, 208.0))
 
 	var nexus_term: RSATerminal = SCENE_RSA_TERMINAL.instantiate() as RSATerminal
 	nexus_term.name = "NexusTerminal"
@@ -1487,24 +1485,28 @@ func _populate_procgen_room(room: BaseRoom, seed_val: int) -> ProcGenCore.ProcGe
 				"height_tiles": 45,
 				"openings": {&"left": 42, &"top": 13},
 				"enable_water": false,
+				"max_mobs": 4,
 			})
 		&"s2_surface_west":
 			result = SurfaceGenerator.generate(seed_val, {
 				"width_tiles": 81,
 				"height_tiles": 15,
 				"openings": {&"left": 12, &"right": 12},
+				"max_mobs": 7,
 			})
 		&"s2_surface_central":
 			result = SurfaceGenerator.generate(seed_val, {
 				"width_tiles": 81,
 				"height_tiles": 15,
 				"openings": {&"left": 12, &"right": 12},
+				"max_mobs": 7,
 			})
 		&"s2_surface_east":
 			result = SurfaceGenerator.generate(seed_val, {
 				"width_tiles": 81,
 				"height_tiles": 15,
 				"openings": {&"left": 12, &"right": 12},
+				"max_mobs": 7,
 			})
 		&"s2_ruins_detour":
 			result = RuinsGenerator.generate(seed_val, {
@@ -1512,6 +1514,8 @@ func _populate_procgen_room(room: BaseRoom, seed_val: int) -> ProcGenCore.ProcGe
 				"height_tiles": 30,
 				"openings": {&"left": -1, &"right": -1},
 				"enable_water": true,
+				"max_mobs": 6,
+				"max_water_basins": 4,
 			})
 			custom_tileset = TS_SECTOR_2
 		&"s2_ruins_depths":
@@ -1520,6 +1524,8 @@ func _populate_procgen_room(room: BaseRoom, seed_val: int) -> ProcGenCore.ProcGe
 				"height_tiles": 15,
 				"openings": {&"left": 12, &"right": 12},
 				"enable_water": true,
+				"max_mobs": 5,
+				"max_water_pools": 4,
 			}
 			result = CaveGenerator.generate(seed_val, depths_opts)
 			if result.water_cells.is_empty():
@@ -1611,12 +1617,23 @@ func _spawn_campaign_procgen_entities(
 				plate_pos
 			)
 
+			_spawn_ceiling_water_drips(room, result, seed_val, "CaveDrip", 2, [plate_pos.x, 792.0, 832.0], 56.0)
+
 		&"s1_shaft":
-			pass
+			var shaft_doi_pos: Vector2 = _find_shaft_hidden_doi_pos(result)
+			var doc_shaft: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
+			doc_shaft.name = "ShaftDoiDocument"
+			doc_shaft.document_id = &"doc_s1_shaft_doi"
+			doc_shaft.document_title = "Cartucho BIO-01 — Laudo da Fauna"
+			doc_shaft.document_doi = "REG-A5 // BIO-01"
+			doc_shaft.position = shaft_doi_pos
+			room.entities_container.add_child(doc_shaft)
+
+			_spawn_quota_mobs_in_procgen_room(room, result, seed_val, "Shaft", styles, 4, false, [shaft_doi_pos.x], 36.0)
 
 		&"s2_surface_west":
 			var portal_upper_feet: Vector2 = _configure_surface_west_upper_bunker_portal(room, result)
-			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceWest", styles, portal_upper_feet, 64.0)
+			_spawn_quota_mobs_in_procgen_room(room, result, seed_val, "SurfaceWest", styles, 6, true, [portal_upper_feet.x], 64.0)
 
 			var mem_pos: Vector2 = (
 				result.interactable_spawns[0] + Vector2(0.0, -12.0)
@@ -1647,7 +1664,7 @@ func _spawn_campaign_procgen_entities(
 
 		&"s2_surface_central":
 			var portal_feet: Vector2 = _configure_surface_central_detour_portal(room, result)
-			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceCentral", styles, portal_feet, 72.0)
+			_spawn_quota_mobs_in_procgen_room(room, result, seed_val, "SurfaceCentral", styles, 6, true, [portal_feet.x], 72.0)
 
 			var mem_c_pos: Vector2 = _find_safe_dry_feet_px(result, 20, portal_feet.x, 88.0) + Vector2(0.0, -12.0)
 			if not result.interactable_spawns.is_empty() and absf(result.interactable_spawns[0].x - portal_feet.x) >= 88.0:
@@ -1660,7 +1677,7 @@ func _spawn_campaign_procgen_entities(
 			room.entities_container.add_child(mem_central)
 
 		&"s2_surface_east":
-			_spawn_surface_quota_mobs(room, result, seed_val, "SurfaceEast", styles)
+			_spawn_quota_mobs_in_procgen_room(room, result, seed_val, "SurfaceEast", styles, 6, true)
 
 			var mem_east_pos: Vector2 = (
 				result.interactable_spawns[0] + Vector2(0.0, -12.0)
@@ -1702,6 +1719,12 @@ func _spawn_campaign_procgen_entities(
 				lens_pos
 			)
 
+			var detour_avoid: Array[float] = [result.player_spawn.x, lens_pos.x]
+			if result.quantum_key_spawn.is_finite():
+				detour_avoid.append(result.quantum_key_spawn.x)
+			_spawn_quota_mobs_in_procgen_room(room, result, seed_val, "RuinsDetour", styles, 5, true, detour_avoid, 56.0)
+			_spawn_ceiling_water_drips(room, result, seed_val, "DetourDrip", 6, detour_avoid, 52.0)
+
 		&"s2_ruins_depths":
 			# Placed inside guaranteed protected_air of CaveGenerator's left/right doorways (floor y=12 -> 192px).
 			var sign_depths: WarningSign = SCENE_WARNING_SIGN.instantiate() as WarningSign
@@ -1725,42 +1748,214 @@ func _spawn_campaign_procgen_entities(
 			room.entities_container.add_child(bunker_portal)
 			room.set_spawn_point(&"entry_bunker", bunker_portal_feet)
 
-			# Artifact #3 (Ending 3 Progression Tree): Unique Pendrive DOI #01
+			# Artifact #3B (Ending 3 Progression Tree): Unique Archive Media Cartridge #02
 			var doc_depths: DataDocument = SCENE_DATA_DOCUMENT.instantiate() as DataDocument
 			doc_depths.name = "DepthsDoiDocument"
 			doc_depths.document_id = &"doc_s2_depths_doi"
-			doc_depths.document_title = "Pendrive DOI — Registro Biológico de Alpha-5"
-			doc_depths.document_doi = "10.48550/arXiv.2026.ALPHA5-DOC01"
+			doc_depths.document_title = "Cartucho ARQ-02 — Telemetria #07"
+			doc_depths.document_doi = "REG-A5 // ARQ-02"
 			doc_depths.position = Vector2(792.0, 180.0)
 			room.entities_container.add_child(doc_depths)
 
+			var depths_avoid: Array[float] = [96.0, bunker_portal_feet.x, 792.0]
+			_spawn_quota_mobs_in_procgen_room(room, result, seed_val, "RuinsDepths", styles, 4, true, depths_avoid, 56.0)
+			_spawn_ceiling_water_drips(room, result, seed_val, "DepthsDrip", 4, depths_avoid, 52.0)
 
-func _spawn_surface_quota_mobs(
+
+func _spawn_quota_mobs_in_procgen_room(
 	room: BaseRoom,
 	result: ProcGenCore.ProcGenResult,
 	seed_val: int,
 	prefix: String,
 	styles: Array[MobMedium.AttackStyle],
-	avoid_pos: Vector2 = Vector2.INF,
-	avoid_radius_x: float = 72.0
+	target_count: int,
+	majority_large: bool = true,
+	avoid_xs: Array[float] = [],
+	avoid_radius_x: float = 64.0
 ) -> void:
 	var spawn_list: Array[Vector2] = []
 	for cand: Vector2 in result.mob_spawns:
-		if avoid_pos.is_finite() and absf(cand.x - avoid_pos.x) < avoid_radius_x:
+		if _is_x_near_any(cand.x, avoid_xs, avoid_radius_x):
+			continue
+		if _is_too_close_to_spawns(cand, spawn_list, 56.0):
 			continue
 		spawn_list.append(cand)
+		if spawn_list.size() >= target_count:
+			break
+
+	if spawn_list.size() < target_count:
+		var extra_cands: Array[Vector2] = _collect_standable_dry_feet_candidates(result)
+		for cand: Vector2 in extra_cands:
+			if _is_x_near_any(cand.x, avoid_xs, avoid_radius_x):
+				continue
+			if _is_too_close_to_spawns(cand, spawn_list, 64.0):
+				continue
+			spawn_list.append(cand)
+			if spawn_list.size() >= target_count:
+				break
+
 	if spawn_list.is_empty():
-		var fallback_avoid_x: float = avoid_pos.x if avoid_pos.is_finite() else INF
-		spawn_list.append(_find_safe_dry_feet_px(result, result.grid_size.x / 2, fallback_avoid_x, avoid_radius_x + 16.0))
+		var fallback_x: float = avoid_xs[0] if not avoid_xs.is_empty() else INF
+		spawn_list.append(_find_safe_dry_feet_px(result, result.grid_size.x / 2, fallback_x, avoid_radius_x + 16.0))
 
 	for idx: int in range(spawn_list.size()):
 		var pos: Vector2 = spawn_list[idx]
 		var mob_seed: int = seed_val ^ ((idx + 1) * 7919)
-		if idx % 2 == 0:
+		var spawn_small: bool = (idx % 2 == 0)
+		if majority_large:
+			spawn_small = (idx == 0 or (idx == 3 and target_count >= 6))
+		if spawn_small:
 			_spawn_mob_small(room, StringName("%sMobSmall_%d" % [prefix, idx]), pos, mob_seed)
 		else:
 			var style: MobMedium.AttackStyle = styles[posmod(idx, styles.size())]
 			_spawn_mob_medium(room, StringName("%sMobMedium_%d" % [prefix, idx]), pos, mob_seed, style)
+
+
+func _is_x_near_any(x_val: float, avoid_xs: Array[float], radius_x: float) -> bool:
+	for ax: float in avoid_xs:
+		if is_finite(ax) and absf(x_val - ax) < radius_x:
+			return true
+	return false
+
+
+func _is_too_close_to_spawns(pos: Vector2, existing: Array[Vector2], min_dist_px: float) -> bool:
+	for prev: Vector2 in existing:
+		if absf(pos.x - prev.x) < min_dist_px and absf(pos.y - prev.y) < 40.0:
+			return true
+	return false
+
+
+func _collect_standable_dry_feet_candidates(result: ProcGenCore.ProcGenResult) -> Array[Vector2]:
+	var solid_map: Dictionary = {}
+	for sc: Vector2i in result.solid_cells:
+		solid_map[sc] = true
+	var water_cols: Dictionary = {}
+	for wc: Vector2i in result.water_cells:
+		water_cols[wc.x] = true
+
+	var candidates: Array[Vector2] = []
+	for sc: Vector2i in result.solid_cells:
+		if sc.x < 5 or sc.x >= result.grid_size.x - 5 or sc.y < 4 or sc.y >= result.grid_size.y:
+			continue
+		if water_cols.has(sc.x):
+			continue
+		var above1: Vector2i = Vector2i(sc.x, sc.y - 1)
+		var above2: Vector2i = Vector2i(sc.x, sc.y - 2)
+		if solid_map.has(above1) or solid_map.has(above2):
+			continue
+		if not solid_map.has(Vector2i(sc.x - 1, sc.y)) or not solid_map.has(Vector2i(sc.x + 1, sc.y)):
+			continue
+		candidates.append(ProcGenCore.cell_to_feet_px(above1))
+
+	for plat: Dictionary in result.one_way_platforms:
+		var start: Vector2i = plat.get("start", Vector2i.ZERO)
+		var pw: int = int(plat.get("width", 0))
+		if pw < 3:
+			continue
+		var mid_x: int = start.x + pw / 2
+		var stand_cell: Vector2i = Vector2i(mid_x, start.y - 1)
+		if not solid_map.has(stand_cell) and not solid_map.has(Vector2i(mid_x, start.y - 2)):
+			candidates.append(ProcGenCore.cell_to_feet_px(stand_cell))
+	return candidates
+
+
+func _find_shaft_hidden_doi_pos(result: ProcGenCore.ProcGenResult) -> Vector2:
+	var solid_map: Dictionary = {}
+	for sc: Vector2i in result.solid_cells:
+		solid_map[sc] = true
+	var best_pos: Vector2 = Vector2(96.0, 276.0)
+	var best_score: float = -999999.0
+
+	for sc: Vector2i in result.solid_cells:
+		if sc.x < 3 or sc.x >= result.grid_size.x - 3 or sc.y < 7 or sc.y > 32:
+			continue
+		var a1: Vector2i = Vector2i(sc.x, sc.y - 1)
+		var a2: Vector2i = Vector2i(sc.x, sc.y - 2)
+		if solid_map.has(a1) or solid_map.has(a2):
+			continue
+		var edge_dist: float = absf(float(sc.x) - float(result.grid_size.x) * 0.5)
+		var score: float = edge_dist * 10.0 - absf(float(sc.y) - 18.0) * 0.5
+		if score > best_score:
+			best_score = score
+			best_pos = ProcGenCore.cell_to_feet_px(a1) + Vector2(0.0, -12.0)
+
+	for plat: Dictionary in result.one_way_platforms:
+		var start: Vector2i = plat.get("start", Vector2i.ZERO)
+		var pw: int = int(plat.get("width", 0))
+		if pw < 2 or start.y < 7 or start.y > 30:
+			continue
+		for dx: int in range(pw):
+			var cx: int = start.x + dx
+			var c_above: Vector2i = Vector2i(cx, start.y - 1)
+			if solid_map.has(c_above) or solid_map.has(Vector2i(cx, start.y - 2)):
+				continue
+			var edge_dist: float = absf(float(cx) - float(result.grid_size.x) * 0.5)
+			var score: float = edge_dist * 12.0 - absf(float(start.y) - 17.0) * 0.5
+			if score > best_score:
+				best_score = score
+				best_pos = ProcGenCore.cell_to_feet_px(c_above) + Vector2(0.0, -12.0)
+	return best_pos
+
+
+func _spawn_ceiling_water_drips(
+	room: BaseRoom,
+	result: ProcGenCore.ProcGenResult,
+	seed_val: int,
+	prefix: String,
+	max_drips: int,
+	avoid_xs: Array[float] = [],
+	min_avoid_dx: float = 52.0
+) -> void:
+	if max_drips <= 0 or room == null or room.entities_container == null:
+		return
+	var solid_map: Dictionary = {}
+	for sc: Vector2i in result.solid_cells:
+		solid_map[sc] = true
+
+	var ceiling_candidates: Array[Vector2i] = []
+	for sc: Vector2i in result.solid_cells:
+		if sc.x < 5 or sc.x >= result.grid_size.x - 5:
+			continue
+		if sc.y < 1 or sc.y >= result.grid_size.y - 6:
+			continue
+		var clear_below: bool = true
+		for dy: int in range(1, 5):
+			if solid_map.has(Vector2i(sc.x, sc.y + dy)):
+				clear_below = false
+				break
+		if not clear_below:
+			continue
+		var px_x: float = float(sc.x * ProcGenCore.TILE_SIZE) + 8.0
+		if _is_x_near_any(px_x, avoid_xs, min_avoid_dx):
+			continue
+		ceiling_candidates.append(sc)
+
+	if ceiling_candidates.is_empty():
+		return
+
+	var placed: Array[Vector2i] = []
+	var stride: int = maxi(1, ceiling_candidates.size() / maxi(max_drips * 2, 1))
+	var start_idx: int = posmod(seed_val, stride)
+	for pass_idx: int in [0, 1]:
+		var i: int = start_idx if pass_idx == 0 else 0
+		while i < ceiling_candidates.size() and placed.size() < max_drips:
+			var cand: Vector2i = ceiling_candidates[i]
+			var spaced: bool = true
+			for prev: Vector2i in placed:
+				if absi(cand.x - prev.x) < 5:
+					spaced = false
+					break
+			if spaced:
+				placed.append(cand)
+			i += stride if pass_idx == 0 else 1
+
+	for idx: int in range(placed.size()):
+		var c: Vector2i = placed[idx]
+		var drip: WaterDripHazard = SCENE_WATER_DRIP.instantiate() as WaterDripHazard
+		drip.name = "%s_%d" % [prefix, idx]
+		drip.position = Vector2(float(c.x * ProcGenCore.TILE_SIZE) + 8.0, float((c.y + 1) * ProcGenCore.TILE_SIZE))
+		drip.phase_offset_sec = fmod(float(idx) * 0.65 + float(posmod(seed_val, 7)) * 0.13, 2.2)
+		room.entities_container.add_child(drip)
 
 
 func _configure_surface_central_detour_portal(room: BaseRoom, result: ProcGenCore.ProcGenResult) -> Vector2:
@@ -2189,6 +2384,7 @@ func _reseed_active_procgen_room() -> void:
 		_refresh_surface_mob_quota()
 	_player.global_position = _active_room.get_spawn_position(&"default")
 	_player.velocity = Vector2.ZERO
+	GameState.set_last_safe_entry(_active_room.room_id, _player.global_position)
 
 	_camera.set_static_framing(_active_room.uses_static_camera())
 	_camera.request_instant_next_snap()
@@ -2287,8 +2483,11 @@ func _enter_room(
 	target_room: BaseRoom,
 	player_global_pos: Vector2,
 	instant_camera: bool,
-	allow_autosave: bool = true
+	allow_autosave: bool = true,
+	record_safe_entry: bool = true
 ) -> void:
+	if record_safe_entry and target_room != null:
+		GameState.set_last_safe_entry(target_room.room_id, player_global_pos)
 	if instant_camera or _transition_curtain == null:
 		_commit_room_switch(target_room, player_global_pos, instant_camera)
 		if allow_autosave:
@@ -2399,10 +2598,25 @@ func _on_player_died(_cause: StringName) -> void:
 func _respawn_player_in_active_room() -> void:
 	if not is_instance_valid(_player) or _active_room == null:
 		return
+	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE or _hostile_controller.is_encounter_active():
+		_hostile_controller.clear_encounter()
+		GameState.set_nexus_restoration_progress(0, false)
+		GuideManager.set_mode(GuideManager.GuideMode.OFFLINE)
+		var room_chamber: BaseRoom = _rooms.get(&"s3_nexus_chamber", null) as BaseRoom
+		if room_chamber != null:
+			if _nexus_screen != null and is_instance_valid(_nexus_screen) and _nexus_screen.is_terminal_open():
+				_nexus_screen.close_terminal()
+			var chamber_spawn: Vector2 = room_chamber.get_spawn_position(&"terminal_respawn")
+			_commit_room_switch(room_chamber, chamber_spawn, true)
+			GameState.set_last_safe_entry(room_chamber.room_id, chamber_spawn)
+			_player.respawn_at(chamber_spawn)
+			SaveManager.request_autosave(&"boss_reset_respawn")
+			return
 	var spawn_pos: Vector2 = _active_room.get_spawn_position(&"default")
+	if GameState.has_last_safe_entry and GameState.last_safe_entry_room_id == _active_room.room_id:
+		if _active_room.get_world_bounds().grow(16.0).has_point(GameState.last_safe_entry_pos):
+			spawn_pos = GameState.last_safe_entry_pos
 	_player.respawn_at(spawn_pos)
-	if _hostile_controller.is_encounter_active():
-		_hostile_controller.reposition_boxes_safely_away_from(spawn_pos)
 
 
 func _on_player_health_changed(current_hp: float, max_hp: float) -> void:

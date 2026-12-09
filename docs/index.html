@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Protocolo Alpha-5 — Plataforma 2D 8-bit</title>
+  <meta name="description" content="Protocolo Alpha-5: jogo 2D atmosférico 8-bit desenvolvido em Godot 4 na UEA-EST." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="crt-scanlines" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="brand-code">GUIA_OS // ALPHA-5</span>
+      </div>
+      <nav class="nav-links" aria-label="Navegação principal">
+        <a href="#sinopse">Sinopse</a>
+        <a href="#controles">Controles</a>
+        <a href="#jogar">Execução</a>
+        <a href="#creditos">Créditos</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">REGISTRO DE MISSÃO • UNIDADE MEOWL #07</p>
+          <h1>Protocolo Alpha-5</h1>
+          <p class="lead">
+            Acorde nas galerias subterrâneas de <strong>Alpha-5</strong>, suba à superfície sob chuva ácida
+            e cumpra a diretriz de harmonização do <code>GUIA_OS</code> — enquanto vestígios enterrados
+            e interferências noturnas sugerem que há mais sob a superfície do que o manual informa.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="./play/index.html">Jogar no Navegador (Web)</a>
+            <a class="btn btn-secondary" href="#jogar">Como Executar / Windows</a>
+          </div>
+          <p class="hint-note">
+            Build Web configurado em <code>docs/play/index.html</code> (1280×720 • WebGL2 • Single-Thread).
+          </p>
+        </div>
+
+        <aside class="terminal-card" aria-label="Resumo técnico do sistema">
+          <div class="terminal-bar">
+            <span>TERMINAL_ALPHA5.LOG</span>
+            <span class="badge-ok">ONLINE</span>
+          </div>
+          <ul class="telemetry-list">
+            <li><span class="k">GÊNERO</span><span class="v">Plataforma 2D Atmosférico / Exploração</span></li>
+            <li><span class="k">ESTÉTICA</span><span class="v">Pixel Art 8-bit Autoral (Nearest)</span></li>
+            <li><span class="k">RESOLUÇÃO</span><span class="v">1280 × 720 (canvas_items / keep)</span></li>
+            <li><span class="k">MUNDO</span><span class="v">18 Salas • ProcGen Determinístico</span></li>
+            <li><span class="k">ÁUDIO</span><span class="v">SFX &amp; Ambiência 8-bit 100% Autorais</span></li>
+            <li><span class="k">ENGINE</span><span class="v">Godot Engine 4.7</span></li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section id="sinopse" class="section">
+      <div class="container">
+        <h2>Sinopse</h2>
+        <div class="card-grid two-col">
+          <article class="panel">
+            <h3>A Diretriz Oficial</h3>
+            <p>
+              Despertado em uma cápsula isolada no Subterrâneo de Alpha-5, você assume o controle da
+              <strong>Unidade Meowl #07</strong>. Orientado pela voz remota do <code>GUIA_OS</code>,
+              seu objetivo declarado é emergir até a superfície, proteger seu chassi sensível contra
+              água e chuva, e restaurar a ordem local com o <strong>Pulso de Correção</strong>.
+            </p>
+          </article>
+          <article class="panel">
+            <h3>Sinais Fora do Padrão</h3>
+            <p>
+              Ao cair da noite, a integridade do sinal oscila e a colônia revela detalhes que não
+              aparecem nos relatórios de rotina. Ruínas fechadas, relíquias esquecidas e terminais
+              fora da rede aguardam quem decidir investigar além das instruções — com múltiplos
+              desfechos moldados pelas suas escolhas e descobertas.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="controles" class="section section-alt">
+      <div class="container">
+        <h2>Controles</h2>
+        <p class="section-intro">
+          Mapeamento padrão de teclado e mouse (compatível com Windows Desktop e Navegador).
+        </p>
+        <div class="controls-grid">
+          <div class="control-item">
+            <kbd>A</kbd> <kbd>D</kbd>
+            <div>
+              <strong>Movimentação</strong>
+              <span>Andar para esquerda e direita (também aceita setas ← / →).</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>Shift</kbd>
+            <div>
+              <strong>Corrida (Sprint)</strong>
+              <span>Acelera o deslocamento consumindo estamina.</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>Espaço</kbd>
+            <div>
+              <strong>Pulo</strong>
+              <span>Salto com altura variável, coyote time e jump buffer (também aceita W / ↑).</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>E</kbd>
+            <div>
+              <strong>Interagir</strong>
+              <span>Coleta itens, aciona alavancas, abre comportas, lê placas e acessa terminais.</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>F</kbd> <kbd>LMB</kbd>
+            <div>
+              <strong>Pulso de Correção</strong>
+              <span>Dispara pulso de curto alcance; consome energia e trava por 3s ao sofrer dano.</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>X</kbd>
+            <div>
+              <strong>Alternar Item</strong>
+              <span>Percorre a fila circular de itens coletados (incluindo "Mãos Livres").</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>I</kbd>
+            <div>
+              <strong>Inspecionar</strong>
+              <span>Exibe a ficha e ilustração do item selecionado no inventário.</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>G</kbd>
+            <div>
+              <strong>Soltar Item</strong>
+              <span>Deposita o item selecionado no cenário (persistido no save).</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>Q</kbd>
+            <div>
+              <strong>Questionar o Guia</strong>
+              <span>Envia perguntas contextuais ao <code>GUIA_OS</code> quando o sinal está ativo.</span>
+            </div>
+          </div>
+          <div class="control-item">
+            <kbd>Esc</kbd>
+            <div>
+              <strong>Pausa / Voltar</strong>
+              <span>Abre o menu de pausa, configurações de áudio (Master / SFX) ou fecha terminais.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="jogar" class="section">
+      <div class="container">
+        <h2>Execução &amp; Builds</h2>
+        <div class="card-grid two-col">
+          <article class="panel">
+            <h3>Versão Web (HTML5 / GitHub Pages)</h3>
+            <ol class="steps-list">
+              <li>Acesse diretamente o botão <strong>Jogar no Navegador</strong> acima (<code>./play/index.html</code>).</li>
+              <li>Use navegadores modernos com suporte a WebGL2 (Chrome, Firefox ou Edge).</li>
+              <li>O progresso é salvo automaticamente no armazenamento local do navegador (<code>user://savegame.json</code> e <code>user://settings.cfg</code>).</li>
+              <li>Para gerar/atualizar o build Web no Godot 4.7: <em>Project → Export → Web</em> (single-threaded, compatível nativamente com GitHub Pages).</li>
+            </ol>
+          </article>
+          <article class="panel">
+            <h3>Versão Windows Desktop &amp; Código-Fonte</h3>
+            <ol class="steps-list">
+              <li><strong>Executável Windows:</strong> exporte o preset <code>Windows Desktop</code> para <code>builds/windows/ProtocoloAlpha5.exe</code> e execute diretamente (Windows 10/11 64-bit).</li>
+              <li><strong>Pelo Godot Editor:</strong> abra <code>project.godot</code> no Godot 4.7+ e pressione <code>F5</code>.</li>
+              <li><strong>Publicação GitHub Pages:</strong> em <em>Settings → Pages</em> do repositório, selecione a branch principal e a pasta <code>/docs</code>.</li>
+            </ol>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="creditos" class="section section-alt">
+      <div class="container">
+        <h2>Créditos Acadêmicos</h2>
+        <div class="panel credits-panel">
+          <dl class="credits-list">
+            <div>
+              <dt>Instituição</dt>
+              <dd>Universidade do Estado do Amazonas (UEA) — Escola Superior de Tecnologia (EST)</dd>
+            </div>
+            <div>
+              <dt>Disciplina</dt>
+              <dd>Tópicos Especiais em Computação II — Atividade Final</dd>
+            </div>
+            <div>
+              <dt>Autor / Equipe</dt>
+              <dd>[Nome do Autor]</dd>
+            </div>
+            <div>
+              <dt>Docente Responsável</dt>
+              <dd>[Prof. Orientador]</dd>
+            </div>
+            <div>
+              <dt>Repositório</dt>
+              <dd>[URL do Repositório GitHub]</dd>
+            </div>
+            <div>
+              <dt>Assets &amp; Áudio</dt>
+              <dd>100% autorais em Pixel Art 8-bit e síntese WAV 8-bit produzidos para o projeto.</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Protocolo Alpha-5 • UEA-EST</span>
+      <span>Godot 4 • 1280×720 • 8-bit</span>
+    </div>
+  </footer>
+</body>
+</html>

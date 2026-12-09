@@ -158,7 +158,7 @@ func apply_settings() -> void:
 	_apply_bus_volume(&"Master", master_volume)
 	_apply_bus_volume(&"SFX", sfx_volume)
 
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
 		var target_mode: DisplayServer.WindowMode = (
 			DisplayServer.WINDOW_MODE_FULLSCREEN
 			if fullscreen_enabled
@@ -385,6 +385,11 @@ func build_save_payload() -> Dictionary:
 			"nexus_bridge_extended": bool(GameState.nexus_bridge_extended),
 			"nexus_restoration_percent": int(GameState.nexus_restoration_percent),
 			"nexus_interrupted_once": bool(GameState.nexus_interrupted_once),
+			"obedience_ending_seen": bool(GameState.obedience_ending_seen),
+			"last_safe_entry_room_id": String(GameState.last_safe_entry_room_id),
+			"last_safe_entry_x": float(GameState.last_safe_entry_pos.x),
+			"last_safe_entry_y": float(GameState.last_safe_entry_pos.y),
+			"has_last_safe_entry": bool(GameState.has_last_safe_entry),
 			"active_ending": String(ENDING_NAMES.get(GameState.active_ending, "NONE")),
 			"collected_memories": memories_out,
 			"collected_memory_texts": memory_texts_out,
@@ -578,6 +583,11 @@ func parse_and_normalize_save(raw_text: String) -> Dictionary:
 			"nexus_bridge_extended": bool(gs_dict.get("nexus_bridge_extended", false)),
 			"nexus_restoration_percent": _normalize_nexus_percent(gs_dict.get("nexus_restoration_percent", 0)),
 			"nexus_interrupted_once": bool(gs_dict.get("nexus_interrupted_once", false)),
+			"obedience_ending_seen": bool(gs_dict.get("obedience_ending_seen", false)),
+			"last_safe_entry_room_id": StringName(String(gs_dict.get("last_safe_entry_room_id", ""))),
+			"last_safe_entry_x": float(gs_dict.get("last_safe_entry_x", 0.0)),
+			"last_safe_entry_y": float(gs_dict.get("last_safe_entry_y", 0.0)),
+			"has_last_safe_entry": bool(gs_dict.get("has_last_safe_entry", false)),
 			"active_ending": _parse_ending_type(gs_dict.get("active_ending", "NONE")),
 			"collected_memories": norm_memories,
 			"collected_memory_texts": norm_mem_texts,
@@ -631,6 +641,13 @@ func apply_autoload_state(data: Dictionary) -> void:
 	GameState.nexus_bridge_extended = bool(gs_data.get("nexus_bridge_extended", false))
 	GameState.nexus_restoration_percent = _normalize_nexus_percent(gs_data.get("nexus_restoration_percent", 0))
 	GameState.nexus_interrupted_once = bool(gs_data.get("nexus_interrupted_once", false))
+	GameState.obedience_ending_seen = bool(gs_data.get("obedience_ending_seen", false))
+	GameState.last_safe_entry_room_id = gs_data.get("last_safe_entry_room_id", &"") as StringName
+	GameState.last_safe_entry_pos = Vector2(
+		float(gs_data.get("last_safe_entry_x", 0.0)),
+		float(gs_data.get("last_safe_entry_y", 0.0))
+	)
+	GameState.has_last_safe_entry = bool(gs_data.get("has_last_safe_entry", false))
 	GameState.active_ending = gs_data["active_ending"] as GameState.EndingType
 
 	GameState.collected_memories.clear()

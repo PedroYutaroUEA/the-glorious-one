@@ -15,6 +15,7 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 	var max_ground_y: int = clampi(int(options.get("max_ground_y", h - 3)), min_ground_y + 1, h - 2)
 	var min_basins: int = maxi(int(options.get("min_water_basins", 1)), 1)
 	var max_basins: int = maxi(int(options.get("max_water_basins", 3)), min_basins)
+	var max_mobs: int = maxi(int(options.get("max_mobs", 5)), 1)
 	var enable_platforms: bool = bool(options.get("enable_platforms", true))
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -130,7 +131,7 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 		entry_zones,
 		reach.get("primary_dist", {}),
 		rng,
-		5,
+		max_mobs,
 		3
 	)
 	reach.erase("primary_dist")
