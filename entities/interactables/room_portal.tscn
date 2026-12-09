@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/room_portal.gd" id="1_portal_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/interactables/bulkhead_door_frames.tres" id="2_door_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_portal"]
+size = Vector2(32, 44)
+
+[node name="RoomPortal" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_portal_script")
+prompt_label = "Entrar"
+prompt_offset = Vector2(0, -52)
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_door_frames")
+animation = &"open"
+offset = Vector2(0, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -22)
+shape = SubResource("RectangleShape2D_portal")

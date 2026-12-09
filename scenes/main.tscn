@@ -1,0 +1,279 @@
+[gd_scene format=3 uid="uid://d12upjp71tcs5"]
+
+[ext_resource type="Script" uid="uid://c1800yn6v4kqb" path="res://scripts/world_controller.gd" id="1_world_controller_script"]
+[ext_resource type="PackedScene" path="res://scenes/environment/sector_parallax.tscn" id="2_sector_parallax"]
+[ext_resource type="PackedScene" path="res://world/base_room.tscn" id="3_base_room"]
+[ext_resource type="PackedScene" path="res://entities/player.tscn" id="4_player"]
+[ext_resource type="Script" uid="uid://bvq2osnc0pr7s" path="res://world/room_camera.gd" id="5_room_camera_script"]
+[ext_resource type="PackedScene" path="res://scenes/environment/weather_controller.tscn" id="6_weather_controller"]
+[ext_resource type="PackedScene" path="res://ui/guide_overlay.tscn" id="7_guide_overlay"]
+[ext_resource type="Script" uid="uid://cwb4ujfc45aj" path="res://scripts/guide_director.gd" id="8_guide_director"]
+[ext_resource type="Script" uid="uid://ccfeh1jut3h3p" path="res://entities/boss/hostile_encounter_controller.gd" id="9_hostile_controller"]
+[ext_resource type="PackedScene" path="res://ui/player_hud.tscn" id="10_player_hud"]
+[ext_resource type="PackedScene" path="res://ui/guide_hud.tscn" id="11_guide_hud"]
+[ext_resource type="PackedScene" path="res://ui/rsa_terminal_screen.tscn" id="12_rsa_screen"]
+[ext_resource type="PackedScene" path="res://ui/ending_three_screen.tscn" id="13_ending_three"]
+[ext_resource type="PackedScene" path="res://ui/transition_curtain.tscn" id="14_transition_curtain"]
+[ext_resource type="PackedScene" path="res://ui/ending_screen.tscn" id="15_ending_screen"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="16_pause_menu"]
+[ext_resource type="PackedScene" path="res://ui/relic_inspect_screen.tscn" id="17_relic_inspect"]
+[ext_resource type="PackedScene" path="res://ui/nexus_terminal_screen.tscn" id="18_nexus_screen"]
+
+[node name="Main" type="Node2D" unique_id=267237155]
+script = ExtResource("1_world_controller_script")
+
+[node name="SectorParallax" parent="." unique_id=695426268 instance=ExtResource("2_sector_parallax")]
+
+[node name="WeatherController" parent="." unique_id=1375991813 instance=ExtResource("6_weather_controller")]
+
+[node name="Rooms" type="Node2D" parent="." unique_id=631285181]
+
+[node name="RoomS1Capsule" parent="Rooms" unique_id=340106181 instance=ExtResource("3_base_room")]
+room_id = &"s1_capsule"
+sector = 0
+room_size = Vector2(432, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 1
+bg_variant_override = 0
+
+[node name="RoomS1Cave" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(576, 0)
+room_id = &"s1_cave"
+sector = 2
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 1
+
+[node name="RoomS1Shaft" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(1584, -480)
+room_id = &"s1_shaft"
+sector = 2
+room_size = Vector2(432, 720)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = true
+fg_profile = 2
+bg_variant_override = -1
+
+[node name="RoomS2SurfaceWest" parent="Rooms" unique_id=1578074727 instance=ExtResource("3_base_room")]
+position = Vector2(2160, -480)
+room_id = &"s2_surface_west"
+sector = 1
+room_size = Vector2(1296, 240)
+is_sheltered = false
+use_procedural_gen = true
+has_foreground = false
+fg_profile = 0
+bg_variant_override = 0
+
+[node name="RoomS2SurfaceCentral" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(3600, -480)
+room_id = &"s2_surface_central"
+sector = 1
+room_size = Vector2(1296, 240)
+is_sheltered = false
+use_procedural_gen = true
+has_foreground = false
+fg_profile = 0
+bg_variant_override = 1
+
+[node name="RoomS2SurfaceEast" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(5040, -480)
+room_id = &"s2_surface_east"
+sector = 1
+room_size = Vector2(1296, 240)
+is_sheltered = false
+use_procedural_gen = true
+has_foreground = false
+fg_profile = 0
+bg_variant_override = 2
+
+[node name="RoomS2SurfaceOutpost" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(6480, -480)
+room_id = &"s2_surface_outpost"
+sector = 1
+room_size = Vector2(864, 240)
+is_sheltered = false
+use_procedural_gen = false
+has_foreground = false
+fg_profile = 0
+bg_variant_override = 0
+
+[node name="RoomS2RuinsDetour" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(3600, 0)
+room_id = &"s2_ruins_detour"
+sector = 1
+room_size = Vector2(864, 480)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = false
+fg_profile = 0
+bg_variant_override = -1
+
+[node name="RoomS2RuinsDepths" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(4608, 120)
+room_id = &"s2_ruins_depths"
+sector = 1
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = true
+has_foreground = true
+fg_profile = 3
+bg_variant_override = -1
+
+[node name="RoomS2TruthSanctuary" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(5616, 120)
+room_id = &"s2_truth_sanctuary"
+sector = 1
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = -1
+is_signal_dead_zone = true
+use_room_tint_override = true
+room_tint_color = Color(0.56, 0.65, 0.78, 1)
+
+[node name="RoomS2AbyssPrecipice" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(7488, -480)
+room_id = &"s2_abyss_precipice"
+sector = 1
+room_size = Vector2(864, 480)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = false
+fg_profile = 0
+bg_variant_override = -1
+use_room_tint_override = true
+room_tint_color = Color(0.44, 0.46, 0.5, 1)
+
+[node name="RoomS3BunkerCorridor" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(3600, 560)
+room_id = &"s3_bunker_corridor"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 1
+
+[node name="RoomS3BunkerVault" parent="Rooms" unique_id=841029412 instance=ExtResource("3_base_room")]
+position = Vector2(4608, 560)
+room_id = &"s3_bunker_vault"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 0
+
+[node name="RoomS3UpperBunker" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(1584, 560)
+room_id = &"s3_upper_bunker"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 1
+
+[node name="RoomS3AuditVault" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(2592, 560)
+room_id = &"s3_audit_vault"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 0
+
+[node name="RoomS3NexusShaft" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(8496, -480)
+room_id = &"s3_nexus_shaft"
+sector = 3
+room_size = Vector2(432, 720)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 2
+bg_variant_override = 0
+
+[node name="RoomS3NexusCorridor" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(9072, 0)
+room_id = &"s3_nexus_corridor"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 1
+
+[node name="RoomS3NexusChamber" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(10080, 0)
+room_id = &"s3_nexus_chamber"
+sector = 3
+room_size = Vector2(432, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 1
+bg_variant_override = 0
+
+[node name="Player" parent="." unique_id=1020383970 instance=ExtResource("4_player")]
+position = Vector2(96, 208)
+
+[node name="RoomCamera" type="Camera2D" parent="." unique_id=30708188]
+position = Vector2(216, 120)
+zoom = Vector2(3, 3)
+script = ExtResource("5_room_camera_script")
+
+[node name="GuideOverlay" parent="." unique_id=1224823247 instance=ExtResource("7_guide_overlay")]
+
+[node name="GuideDirector" type="Node" parent="." unique_id=873121303]
+script = ExtResource("8_guide_director")
+
+[node name="HostileEncounterController" type="Node2D" parent="." unique_id=1999581479]
+script = ExtResource("9_hostile_controller")
+
+[node name="PlayerHUD" parent="." unique_id=1771599891 instance=ExtResource("10_player_hud")]
+
+[node name="GuideHUD" parent="." unique_id=812116798 instance=ExtResource("11_guide_hud")]
+
+[node name="TransitionCurtain" parent="." unique_id=1842903112 instance=ExtResource("14_transition_curtain")]
+
+[node name="RelicInspectScreen" parent="." instance=ExtResource("17_relic_inspect")]
+
+[node name="RSATerminalScreen" parent="." unique_id=1310813720 instance=ExtResource("12_rsa_screen")]
+
+[node name="NexusTerminalScreen" parent="." instance=ExtResource("18_nexus_screen")]
+
+[node name="EndingThreeScreen" parent="." unique_id=1695112518 instance=ExtResource("13_ending_three")]
+
+[node name="EndingScreen" parent="." instance=ExtResource("15_ending_screen")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("16_pause_menu")]
+
+[node name="DebugCanvas" type="CanvasLayer" parent="." unique_id=1598369743]
+layer = 30
+visible = false
+
+[node name="DebugLabel" type="Label" parent="DebugCanvas" unique_id=9296322]
+offset_left = 14.0
+offset_top = 6.0
+offset_right = 1266.0
+offset_bottom = 58.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "Telemetria Alpha-5..."

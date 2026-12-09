@@ -1,0 +1,136 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/ending_three_screen.gd" id="1_script"]
+
+[node name="EndingThreeScreen" type="CanvasLayer"]
+process_mode = 3
+layer = 20
+visible = false
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="WhiteFrostOverlay" type="ColorRect" parent="Root"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(1, 1, 1, 0.35)
+
+[node name="CrashWindow" type="Panel" parent="Root"]
+offset_left = 340.0
+offset_top = 204.0
+offset_right = 940.0
+offset_bottom = 516.0
+
+[node name="WindowBg" type="ColorRect" parent="Root/CrashWindow"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.941176, 0.941176, 0.941176, 1)
+
+[node name="WindowBorder" type="ColorRect" parent="Root/CrashWindow"]
+offset_right = 600.0
+offset_bottom = 2.0
+mouse_filter = 2
+color = Color(0.35, 0.35, 0.38, 1)
+
+[node name="TitleBar" type="ColorRect" parent="Root/CrashWindow"]
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 598.0
+offset_bottom = 36.0
+mouse_filter = 2
+color = Color(0.0666667, 0.235294, 0.45098, 1)
+
+[node name="TitleBarLabel" type="Label" parent="Root/CrashWindow/TitleBar"]
+offset_left = 12.0
+offset_top = 6.0
+offset_right = 584.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "Protocolo Alpha-5 (Não está respondendo)"
+
+[node name="ErrorBadge" type="ColorRect" parent="Root/CrashWindow"]
+offset_left = 24.0
+offset_top = 56.0
+offset_right = 64.0
+offset_bottom = 96.0
+mouse_filter = 2
+color = Color(0.78, 0.14, 0.16, 1)
+
+[node name="ErrorBadgeLabel" type="Label" parent="Root/CrashWindow/ErrorBadge"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 22
+text = "X"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ErrorHeader" type="Label" parent="Root/CrashWindow"]
+offset_left = 82.0
+offset_top = 54.0
+offset_right = 576.0
+offset_bottom = 82.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 16
+text = "ERRO CRÍTICO — O programa parou de responder"
+
+[node name="ErrorBody" type="Label" parent="Root/CrashWindow"]
+offset_left = 82.0
+offset_top = 86.0
+offset_right = 576.0
+offset_bottom = 136.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
+theme_override_font_sizes/font_size = 13
+text = "A reversão integral do Núcleo Nexus encerrou a camada de controle. O processo principal não pode continuar."
+autowrap_mode = 3
+
+[node name="StatsBox" type="ColorRect" parent="Root/CrashWindow"]
+offset_left = 24.0
+offset_top = 152.0
+offset_right = 576.0
+offset_bottom = 224.0
+mouse_filter = 2
+color = Color(0.87, 0.87, 0.89, 1)
+
+[node name="StatsLabel" type="Label" parent="Root/CrashWindow/StatsBox"]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 540.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.1, 0.14, 0.18, 1)
+theme_override_font_sizes/font_size = 13
+text = "RESTAURAÇÃO NEXUS: 100%   |   GUIA_OS.exe: ENCERRADO"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="TerminateButton" type="Button" parent="Root/CrashWindow"]
+offset_left = 190.0
+offset_top = 248.0
+offset_right = 410.0
+offset_bottom = 288.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.98, 0.98, 0.98, 1)
+theme_override_font_sizes/font_size = 14
+text = "Encerrar Programa"

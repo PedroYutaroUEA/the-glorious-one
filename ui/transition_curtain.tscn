@@ -1,0 +1,17 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/transition_curtain.gd" id="1_transition_curtain"]
+
+[node name="TransitionCurtain" type="CanvasLayer"]
+layer = 12
+script = ExtResource("1_transition_curtain")
+
+[node name="CurtainRect" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0313726, 0.0470588, 0.0705882, 1)

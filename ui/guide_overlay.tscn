@@ -1,0 +1,24 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://ui/guide_overlay.gd" id="1_guide_overlay_script"]
+[ext_resource type="Shader" path="res://shaders/guide_overlay.gdshader" id="2_guide_overlay_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_guide"]
+shader = ExtResource("2_guide_overlay_shader")
+shader_parameter/scanline_intensity = 0.04
+shader_parameter/glitch_strength = 0.0
+shader_parameter/signal_integrity = 100.0
+shader_parameter/bracket_color = Color(0.3, 0.88, 0.96, 0.28)
+
+[node name="GuideOverlay" type="CanvasLayer"]
+layer = 8
+script = ExtResource("1_guide_overlay_script")
+
+[node name="OverlayRect" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_guide")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

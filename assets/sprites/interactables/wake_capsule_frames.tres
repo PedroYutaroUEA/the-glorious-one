@@ -1,0 +1,32 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://dyw3y7ytijh76"]
+
+[ext_resource type="Texture2D" uid="uid://cay8cs15wgi4p" path="res://assets/sprites/interactables/wake_capsule.png" id="1_ncw7c"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qmqro"]
+atlas = ExtResource("1_ncw7c")
+region = Rect2(0, 0, 32, 48)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_v7dlm"]
+atlas = ExtResource("1_ncw7c")
+region = Rect2(32, 0, 32, 48)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_qmqro")
+}],
+"loop": 0,
+"name": &"closed",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_v7dlm")
+}],
+"loop": 0,
+"name": &"open",
+"speed": 1.0
+}]

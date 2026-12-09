@@ -1,0 +1,27 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://qat1bv0pel7h"]
+
+[ext_resource type="Texture2D" uid="uid://dyh8wk3i2nj0t" path="res://assets/sprites/interactables/warning_sign.png" id="1_pq2j7"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_k4452"]
+atlas = ExtResource("1_pq2j7")
+region = Rect2(0, 0, 16, 32)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mwkso"]
+atlas = ExtResource("1_pq2j7")
+region = Rect2(16, 0, 16, 32)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_k4452")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_mwkso")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 2.0
+}]

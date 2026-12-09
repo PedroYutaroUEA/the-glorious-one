@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/collectibles/restore_drive.gd" id="1_restore_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/collectibles/restore_drive_frames.tres" id="2_restore_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_restore"]
+size = Vector2(18, 18)
+
+[node name="RestoreDrive" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_restore_script")
+prompt_label = "Coletar Pendrive de Restauração"
+prompt_offset = Vector2(0, -14)
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_restore_frames")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_restore")

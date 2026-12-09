@@ -1,0 +1,32 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://c5ip1cbc440g0"]
+
+[ext_resource type="Texture2D" uid="uid://cmfa8naqrxq7y" path="res://assets/sprites/interactables/switch_lever.png" id="1_8oebn"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p5d36"]
+atlas = ExtResource("1_8oebn")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5k76b"]
+atlas = ExtResource("1_8oebn")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_p5d36")
+}],
+"loop": 0,
+"name": &"off",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_5k76b")
+}],
+"loop": 0,
+"name": &"on",
+"speed": 1.0
+}]

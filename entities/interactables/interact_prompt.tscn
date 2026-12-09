@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/interact_prompt.gd" id="1_prompt_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/interactables/interact_prompt_e_frames.tres" id="2_prompt_frames"]
+
+[node name="InteractPrompt" type="Node2D"]
+top_level = true
+z_index = 15
+script = ExtResource("1_prompt_script")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_prompt_frames")
+animation = &"idle"
+autoplay = "idle"
+offset = Vector2(0, -8)

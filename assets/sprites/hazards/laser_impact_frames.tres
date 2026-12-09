@@ -1,0 +1,27 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://uujti7vtatme"]
+
+[ext_resource type="Texture2D" uid="uid://bp5colr2yvn3g" path="res://assets/sprites/hazards/laser_impact.png" id="1_62bm5"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_a4c8r"]
+atlas = ExtResource("1_62bm5")
+region = Rect2(0, 0, 16, 16)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_n3n4i"]
+atlas = ExtResource("1_62bm5")
+region = Rect2(16, 0, 16, 16)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_a4c8r")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_n3n4i")
+}],
+"loop": 1,
+"name": &"impact",
+"speed": 12.0
+}]

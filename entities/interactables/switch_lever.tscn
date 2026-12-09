@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/switch_lever.gd" id="1_lever_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/interactables/switch_lever_frames.tres" id="2_lever_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_lever"]
+size = Vector2(18, 16)
+
+[node name="SwitchLever" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_lever_script")
+prompt_label = "Acionar Alavanca"
+prompt_offset = Vector2(0, -20)
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_lever_frames")
+animation = &"off"
+offset = Vector2(0, -8)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -8)
+shape = SubResource("RectangleShape2D_lever")

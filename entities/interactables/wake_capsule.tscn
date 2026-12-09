@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/wake_capsule.gd" id="1_capsule_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/interactables/wake_capsule_frames.tres" id="2_capsule_frames"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_capsule"]
+size = Vector2(32, 44)
+
+[node name="WakeCapsule" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_capsule_script")
+prompt_label = "Inspecionar Cápsula"
+prompt_offset = Vector2(0, -52)
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_capsule_frames")
+animation = &"open"
+offset = Vector2(0, -24)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -22)
+shape = SubResource("RectangleShape2D_capsule")

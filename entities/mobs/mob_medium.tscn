@@ -1,0 +1,70 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://entities/mobs/mob_medium.gd" id="1_mob_medium_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/mobs/mob_medium_body_01_frames.tres" id="2_default_body"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/mobs/mob_medium_head_01_frames.tres" id="3_default_head"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_medium"]
+size = Vector2(16, 26)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_melee"]
+size = Vector2(18, 20)
+
+[node name="MobMedium" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_mob_medium_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -13)
+shape = SubResource("RectangleShape2D_medium")
+
+[node name="VisualPivot" type="Node2D" parent="."]
+
+[node name="BodySprite" type="AnimatedSprite2D" parent="VisualPivot"]
+sprite_frames = ExtResource("2_default_body")
+animation = &"idle"
+offset = Vector2(0, -16)
+
+[node name="HeadSprite" type="AnimatedSprite2D" parent="VisualPivot"]
+z_index = 1
+sprite_frames = ExtResource("3_default_head")
+animation = &"idle"
+offset = Vector2(0, -16)
+
+[node name="CloneSprite" type="AnimatedSprite2D" parent="VisualPivot"]
+visible = false
+z_index = 2
+offset = Vector2(0, -16)
+
+[node name="MeleeHitbox" type="Area2D" parent="."]
+position = Vector2(-16, -12)
+collision_layer = 0
+collision_mask = 2
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MeleeHitbox"]
+shape = SubResource("RectangleShape2D_melee")
+disabled = true
+
+[node name="LedgeCheckRay" type="RayCast2D" parent="."]
+position = Vector2(-14, -2)
+target_position = Vector2(0, 20)
+collision_mask = 1
+
+[node name="WallCheckRay" type="RayCast2D" parent="."]
+position = Vector2(0, -14)
+target_position = Vector2(-14, 0)
+collision_mask = 1
+
+[node name="HazardCheckRay" type="RayCast2D" parent="."]
+position = Vector2(-14, -4)
+target_position = Vector2(0, 22)
+collision_mask = 8
+collide_with_areas = true
+
+[node name="LOSRay" type="RayCast2D" parent="."]
+position = Vector2(0, -14)
+target_position = Vector2(0, 0)
+collision_mask = 1

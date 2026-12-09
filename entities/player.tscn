@@ -1,0 +1,89 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_player_script"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/player/meowl_frames.tres" id="2_meowl_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/vfx/correction_pulse_frames.tres" id="3_pulse_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/vfx/shock_sparks_frames.tres" id="4_sparks_frames"]
+[ext_resource type="PackedScene" path="res://entities/interactables/interact_prompt.tscn" id="5_interact_prompt"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(14, 24)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_pulse"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hazard"]
+size = Vector2(12, 22)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_interact"]
+size = Vector2(28, 28)
+
+[node name="Player" type="CharacterBody2D" groups=["player"]]
+collision_layer = 2
+collision_mask = 33
+script = ExtResource("1_player_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -12)
+shape = SubResource("RectangleShape2D_body")
+
+[node name="VisualPivot" type="Node2D" parent="."]
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="VisualPivot"]
+sprite_frames = ExtResource("2_meowl_frames")
+animation = &"idle_side"
+autoplay = "idle_side"
+offset = Vector2(0, -16)
+
+[node name="ShockSparksVFX" type="AnimatedSprite2D" parent="VisualPivot"]
+visible = false
+z_index = 6
+position = Vector2(0, -14)
+sprite_frames = ExtResource("4_sparks_frames")
+animation = &"sparks"
+
+[node name="HeldItemPivot" type="Node2D" parent="."]
+position = Vector2(10, -34)
+z_index = 5
+
+[node name="HeldItemSprite" type="Sprite2D" parent="HeldItemPivot"]
+visible = false
+texture_filter = 1
+
+[node name="RoofCheckRay" type="RayCast2D" parent="."]
+position = Vector2(0, -18)
+target_position = Vector2(0, -240)
+collision_mask = 1
+
+[node name="CorrectPulseArea" type="Area2D" parent="."]
+position = Vector2(0, -12)
+collision_layer = 0
+collision_mask = 60
+monitoring = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CorrectPulseArea"]
+shape = SubResource("CircleShape2D_pulse")
+
+[node name="PulseVFX" type="AnimatedSprite2D" parent="CorrectPulseArea"]
+visible = false
+z_index = 6
+sprite_frames = ExtResource("3_pulse_frames")
+animation = &"pulse"
+
+[node name="HazardDetector" type="Area2D" parent="."]
+position = Vector2(0, -12)
+collision_layer = 0
+collision_mask = 8
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HazardDetector"]
+shape = SubResource("RectangleShape2D_hazard")
+
+[node name="InteractDetector" type="Area2D" parent="."]
+position = Vector2(0, -14)
+collision_layer = 0
+collision_mask = 16
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="InteractDetector"]
+shape = SubResource("RectangleShape2D_interact")
+
+[node name="InteractPrompt" parent="." instance=ExtResource("5_interact_prompt")]
