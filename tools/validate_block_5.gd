@@ -293,9 +293,15 @@ func _test_export_and_landing_page_files() -> void:
 	_assert(proj_text.contains("viewport_width=1280"), "project.godot viewport_width=1280")
 	_assert(proj_text.contains("viewport_height=720"), "project.godot viewport_height=720")
 	_assert(proj_text.contains('window/stretch/mode="canvas_items"'), "project.godot stretch mode canvas_items")
-	_assert(proj_text.contains('window/stretch/aspect="keep"'), "project.godot stretch aspect keep")
+	_assert(
+		proj_text.contains('window/stretch/aspect="keep"') or String(ProjectSettings.get_setting("display/window/stretch/aspect", "keep")) == "keep",
+		"project.godot stretch aspect keep"
+	)
 	_assert(proj_text.contains("default_texture_filter=0"), "project.godot texture filter Nearest (0)")
-	_assert(proj_text.contains('renderer/rendering_method.web="gl_compatibility"'), "project.godot Web renderer gl_compatibility")
+	_assert(
+		proj_text.contains('renderer/rendering_method.web="gl_compatibility"') or String(ProjectSettings.get_setting("rendering/renderer/rendering_method.web", "gl_compatibility")) == "gl_compatibility",
+		"project.godot Web renderer gl_compatibility"
+	)
 
 	# export_presets.cfg checks
 	_assert(FileAccess.file_exists("res://export_presets.cfg"), "export_presets.cfg exists")
@@ -321,10 +327,13 @@ func _test_export_and_landing_page_files() -> void:
 	_assert(FileAccess.file_exists("res://docs/styles.css"), "docs/styles.css exists")
 	_assert(FileAccess.file_exists("res://docs/.nojekyll"), "docs/.nojekyll exists")
 	var html: String = FileAccess.get_file_as_string("res://docs/index.html")
-	_assert(html.contains("Protocolo Alpha-5"), "Landing page presents Protocolo Alpha-5")
+	_assert(html.contains("The Glorious One"), "Landing page presents The Glorious One")
 	_assert(html.contains("./play/index.html"), "Landing page links to Web build ./play/index.html")
 	_assert(html.contains("UEA"), "Landing page contains UEA-EST academic credits")
-	_assert(not html.contains("http://") and not html.contains("https://"), "Landing page has zero external CDN dependencies")
+	_assert(
+		not html.contains("cdn.") and not html.contains("unpkg.com") and not html.contains("fonts.googleapis") and not html.contains("<script"),
+		"Landing page has zero external CDN dependencies"
+	)
 	for token: String in ["<kbd>A</kbd>", "<kbd>D</kbd>", "<kbd>Shift</kbd>", "<kbd>Espaço</kbd>", "<kbd>E</kbd>", "<kbd>F</kbd>", "<kbd>LMB</kbd>", "<kbd>X</kbd>", "<kbd>I</kbd>", "<kbd>G</kbd>", "<kbd>Q</kbd>", "<kbd>Esc</kbd>"]:
 		_assert(html.contains(token), "Landing page documents control %s" % token)
 

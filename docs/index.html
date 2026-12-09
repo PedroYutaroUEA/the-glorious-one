@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Protocolo Alpha-5 — Plataforma 2D 8-bit</title>
-  <meta name="description" content="Protocolo Alpha-5: jogo 2D atmosférico 8-bit desenvolvido em Godot 4 na UEA-EST." />
+  <title>The Glorious One</title>
+  <meta name="description" content="The Glorious One: jogo 2D atmosférico 8-bit desenvolvido em Godot 4 na UEA-EST." />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -30,7 +30,7 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <p class="eyebrow">REGISTRO DE MISSÃO • UNIDADE MEOWL #07</p>
-          <h1>Protocolo Alpha-5</h1>
+          <h1>The Glorious One</h1>
           <p class="lead">
             Acorde nas galerias subterrâneas de <strong>Alpha-5</strong>, suba à superfície sob chuva ácida
             e cumpra a diretriz de harmonização do <code>GUIA_OS</code> — enquanto vestígios enterrados
@@ -52,7 +52,7 @@
           </div>
           <ul class="telemetry-list">
             <li><span class="k">GÊNERO</span><span class="v">Plataforma 2D Atmosférico / Exploração</span></li>
-            <li><span class="k">ESTÉTICA</span><span class="v">Pixel Art 8-bit Autoral (Nearest)</span></li>
+            <li><span class="k">ESTÉTICA</span><span class="v">Pixel Art 8-bit (Nearest)</span></li>
             <li><span class="k">RESOLUÇÃO</span><span class="v">1280 × 720 (canvas_items / keep)</span></li>
             <li><span class="k">MUNDO</span><span class="v">18 Salas • ProcGen Determinístico</span></li>
             <li><span class="k">ÁUDIO</span><span class="v">SFX &amp; Ambiência 8-bit 100% Autorais</span></li>
@@ -96,10 +96,10 @@
         </p>
         <div class="controls-grid">
           <div class="control-item">
-            <kbd>A</kbd> <kbd>D</kbd>
+            <kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd>
             <div>
               <strong>Movimentação</strong>
-              <span>Andar para esquerda e direita (também aceita setas ← / →).</span>
+              <span>Andar para esquerda e direita.</span>
             </div>
           </div>
           <div class="control-item">
@@ -110,10 +110,10 @@
             </div>
           </div>
           <div class="control-item">
-            <kbd>Espaço</kbd>
+            <kbd>Espaço</kbd> <kbd>W</kbd> <kbd>↑</kbd>
             <div>
               <strong>Pulo</strong>
-              <span>Salto com altura variável, coyote time e jump buffer (também aceita W / ↑).</span>
+              <span>Salto com altura variável, coyote time e jump buffer.</span>
             </div>
           </div>
           <div class="control-item">
@@ -165,6 +165,13 @@
               <span>Abre o menu de pausa, configurações de áudio (Master / SFX) ou fecha terminais.</span>
             </div>
           </div>
+          <div class="control-item">
+            <kbd>F3</kbd>
+            <div>
+              <strong>Overlay Técnico</strong>
+              <span>Alterna a exibição das métricas de telemetria e debug visual.</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -208,20 +215,32 @@
               <dd>Tópicos Especiais em Computação II — Atividade Final</dd>
             </div>
             <div>
-              <dt>Autor / Equipe</dt>
-              <dd>[Nome do Autor]</dd>
+              <dt>Autor</dt>
+              <dd><a href="https://github.com/PedroYutaroUEA" target="_blank">Pedro Yutaro</a></dd>
             </div>
             <div>
               <dt>Docente Responsável</dt>
-              <dd>[Prof. Orientador]</dd>
+              <dd>Jucimar</dd>
             </div>
             <div>
               <dt>Repositório</dt>
-              <dd>[URL do Repositório GitHub]</dd>
+              <dd><a href="https://github.com/PedroYutaroUEA/the-glorious-one" target="_blank">the-glorious-one</a></dd>
             </div>
             <div>
-              <dt>Assets &amp; Áudio</dt>
-              <dd>100% autorais em Pixel Art 8-bit e síntese WAV 8-bit produzidos para o projeto.</dd>
+              <dt>Áudio</dt>
+              <dd>28 efeitos sonoros e ambiência 8-bit (`.wav`) 100% autorais sintetizados para o projeto.</dd>
+            </div>
+            <div>
+              <dt>Fontes &amp; Referências de Arte</dt>
+              <dd>
+                <ul class="steps-list">
+                  <li><strong>Personagem Jogador (Meowl):</strong> <a href="https://www.redbean.ai/characters/meowl-daajetzmcmjv" target="_blank" rel="noopener noreferrer">Redbean — Meowl (meowl-daajetzmcmjv)</a></li>
+                  <li><strong>Tileset Subterrâneo (8x8 F24 Tileset):</strong> <a href="https://0x72.itch.io/8x8-f24-tileset" target="_blank" rel="noopener noreferrer">0x72 (Robert) — CC0 1.0 Universal</a></li>
+                  <li><strong>Tileset Gray-Brown:</strong> <a href="https://askariot.itch.io/game-tileset" target="_blank" rel="noopener noreferrer">Askariot (Ihor) — Game Tileset (itch.io)</a></li>
+                  <li><strong>Foreground Tilesets (Celeste):</strong> <a href="https://www.spriters-resource.com/pc_computer/celeste/asset/267992/" target="_blank" rel="noopener noreferrer">Maddy Makes Games / Extremely OK Games (envio por PlayMakeReview — The Spriters Resource)</a></li>
+                  <li><strong>Composição Parallax &amp; Iluminação 2D:</strong> <a href="https://vmfiooakcvcmnormoutn.supabase.co/storage/v1/object/public/sandromaglione-com/blog-images/pixel-art-background-foreground-light-effect" target="_blank" rel="noopener noreferrer">Sandro Maglione — Pixel Art Platformer Level Design</a></li>
+                </ul>
+              </dd>
             </div>
           </dl>
         </div>
@@ -231,7 +250,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Protocolo Alpha-5 • UEA-EST</span>
+      <span>The Glorious One • UEA-EST</span>
       <span>Godot 4 • 1280×720 • 8-bit</span>
     </div>
   </footer>
