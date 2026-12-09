@@ -11,11 +11,19 @@ const ROOM_DISPLAY_NAMES: Dictionary = {
 	&"s2_surface_central": "SUPERFÍCIE CENTRAL",
 	&"s2_surface_east": "SUPERFÍCIE LESTE",
 	&"s2_surface_outpost": "POSTO AVANÇADO LESTE",
+	&"s2_abyss_precipice": "PRECIPÍCIO DO ABISMO",
 	&"s2_ruins_detour": "RUÍNAS PROIBIDAS",
 	&"s2_ruins_depths": "GALERIA SUBMERSA",
+	&"s2_truth_sanctuary": "ABRIGO SUBMERSO",
 	&"s3_bunker_corridor": "CORREDOR DO BUNKER",
 	&"s3_bunker_vault": "COFRE DO BUNKER",
+	&"s3_upper_bunker": "BUNKER SUPERIOR",
+	&"s3_audit_vault": "COFRE DE CONSOLIDAÇÃO",
+	&"s3_nexus_shaft": "POÇO DO NEXUS",
+	&"s3_nexus_corridor": "CORREDOR DO NEXUS",
+	&"s3_nexus_chamber": "CÂMARA DO NEXUS",
 }
+const SFX_UI_CLICK: AudioStream = preload("res://assets/audio/sfx/sfx_ui_click.wav")
 
 @onready var _menu_card: Control = $MenuCard
 @onready var _continue_button: Button = $MenuCard/ButtonList/ContinueButton
@@ -30,6 +38,8 @@ const ROOM_DISPLAY_NAMES: Dictionary = {
 
 @onready var _settings_overlay: Control = $SettingsOverlay
 @onready var _settings_panel: SettingsPanel = $SettingsOverlay/SettingsPanel
+
+var _ui_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -59,6 +69,13 @@ func _ready() -> void:
 	_confirm_yes_button.pressed.connect(_on_confirm_new_game_pressed)
 	_confirm_cancel_button.pressed.connect(_on_cancel_new_game_pressed)
 	_settings_panel.closed.connect(_on_settings_closed)
+
+	_ui_sfx = AudioStreamPlayer.new()
+	_ui_sfx.name = "MenuSfxPlayer"
+	_ui_sfx.bus = &"SFX"
+	_ui_sfx.stream = SFX_UI_CLICK
+	_ui_sfx.volume_db = -4.0
+	add_child(_ui_sfx)
 
 	refresh_save_state()
 
@@ -113,6 +130,7 @@ func is_settings_visible() -> bool:
 
 
 func _on_continue_pressed() -> void:
+	_play_click()
 	if not SaveManager.prepare_continue():
 		refresh_save_state()
 		return
@@ -120,6 +138,7 @@ func _on_continue_pressed() -> void:
 
 
 func _on_new_game_pressed() -> void:
+	_play_click()
 	if SaveManager.has_valid_save():
 		_confirm_overlay.visible = true
 		get_viewport().gui_release_focus()
@@ -128,11 +147,13 @@ func _on_new_game_pressed() -> void:
 
 
 func _on_confirm_new_game_pressed() -> void:
+	_play_click()
 	_confirm_overlay.visible = false
 	_start_fresh_game(true)
 
 
 func _on_cancel_new_game_pressed() -> void:
+	_play_click()
 	_confirm_overlay.visible = false
 	get_viewport().gui_release_focus()
 
@@ -143,6 +164,7 @@ func _start_fresh_game(delete_existing_save: bool) -> void:
 
 
 func _on_settings_pressed() -> void:
+	_play_click()
 	_menu_card.visible = false
 	_settings_panel.sync_from_save_manager()
 	_settings_overlay.visible = true
@@ -150,10 +172,17 @@ func _on_settings_pressed() -> void:
 
 
 func _on_settings_closed() -> void:
+	_play_click()
 	_settings_overlay.visible = false
 	_menu_card.visible = true
 	get_viewport().gui_release_focus()
 
 
 func _on_quit_pressed() -> void:
+	_play_click()
 	LoadingScreen.quit_game()
+
+
+func _play_click() -> void:
+	if _ui_sfx != null:
+		_ui_sfx.play()

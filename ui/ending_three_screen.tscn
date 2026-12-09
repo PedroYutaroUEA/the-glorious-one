@@ -60,7 +60,7 @@ offset_bottom = 28.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 14
-text = "Protocolo Alpha-5 (Não está respondendo)"
+text = "The Glorious One (Não está respondendo)"
 
 [node name="ErrorBadge" type="ColorRect" parent="Root/CrashWindow"]
 offset_left = 24.0

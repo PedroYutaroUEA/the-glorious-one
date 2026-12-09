@@ -26,6 +26,8 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 	var birth_limit: int = clampi(int(options.get("birth_limit", 5)), 3, 7)
 	var death_limit: int = clampi(int(options.get("death_limit", 3)), 1, 5)
 	var enable_water: bool = bool(options.get("enable_water", true))
+	var max_water_pools: int = maxi(int(options.get("max_water_pools", 2)), 1)
+	var max_mobs: int = maxi(int(options.get("max_mobs", 4)), 1)
 	var fg_override: int = int(options.get("fg_profile_override", -1))
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -132,7 +134,8 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 			w,
 			h,
 			entry_zones,
-			rng
+			rng,
+			max_water_pools
 		)
 
 	var one_way_grid: PackedByteArray = ProcGenCore.build_one_way_grid(w, h, platforms)
@@ -147,7 +150,7 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 		entry_zones,
 		reach.get("primary_dist", {}),
 		rng,
-		4,
+		max_mobs,
 		2
 	)
 	reach.erase("primary_dist")
@@ -609,7 +612,8 @@ static func _add_safe_cave_water_pools(
 	w: int,
 	h: int,
 	entry_zones: Dictionary,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	max_pools: int = 2
 ) -> void:
 	# Find floor spans where solid has >= 3 rows below surface so carving 1..2 rows leaves >= 2 solid rows
 	var candidates: Array[Vector2i] = []
@@ -654,7 +658,7 @@ static func _add_safe_cave_water_pools(
 
 	var placed_pools: int = 0
 	for cand: Vector2i in candidates:
-		if placed_pools >= 2:
+		if placed_pools >= max_pools:
 			break
 		var px0: int = cand.x
 		var py0: int = cand.y

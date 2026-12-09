@@ -6,6 +6,7 @@ signal pause_closed()
 signal return_to_menu_requested()
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
+const SFX_UI_CLICK: AudioStream = preload("res://assets/audio/sfx/sfx_ui_click.wav")
 
 @onready var _menu_card: Control = $Root/MenuCard
 @onready var _continue_button: Button = $Root/MenuCard/ButtonList/ContinueButton
@@ -21,6 +22,7 @@ var _ending_screen: EndingScreen = null
 var _transition_curtain: TransitionCurtain = null
 var _relic_inspect: RelicInspectScreen = null
 var _nexus_screen: NexusTerminalScreen = null
+var _ui_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -41,6 +43,14 @@ func _ready() -> void:
 	_main_menu_button.pressed.connect(_on_main_menu_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_settings_panel.closed.connect(_on_settings_closed)
+
+	_ui_sfx = AudioStreamPlayer.new()
+	_ui_sfx.name = "PauseSfxPlayer"
+	_ui_sfx.bus = &"SFX"
+	_ui_sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	_ui_sfx.stream = SFX_UI_CLICK
+	_ui_sfx.volume_db = -4.0
+	add_child(_ui_sfx)
 
 
 func bind_modal_blockers(
@@ -155,18 +165,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_continue_pressed() -> void:
+	_play_click()
 	close_pause()
 
 
 func _on_settings_pressed() -> void:
+	_play_click()
 	open_settings()
 
 
 func _on_settings_closed() -> void:
+	_play_click()
 	close_settings()
 
 
 func _on_main_menu_pressed() -> void:
+	_play_click()
 	SaveManager.request_autosave(&"return_to_menu")
 	_is_open = false
 	visible = false
@@ -179,4 +193,12 @@ func _on_main_menu_pressed() -> void:
 
 
 func _on_quit_pressed() -> void:
+	_play_click()
+	if OS.has_feature("web"):
+		return
 	LoadingScreen.quit_game()
+
+
+func _play_click() -> void:
+	if _ui_sfx != null:
+		_ui_sfx.play()

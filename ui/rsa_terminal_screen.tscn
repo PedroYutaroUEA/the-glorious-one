@@ -46,7 +46,7 @@ patch_margin_bottom = 8
 [node name="HeaderLabel" type="Label" parent="Root/PanelRoot"]
 offset_left = 36.0
 offset_top = 28.0
-offset_right = 680.0
+offset_right = 590.0
 offset_bottom = 54.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.901961, 0.960784, 0.92549, 1)
@@ -54,7 +54,7 @@ theme_override_font_sizes/font_size = 18
 text = "TERMINAL RSA-4096 // DOSSIÊ ALPHA-5"
 
 [node name="StatusLabel" type="Label" parent="Root/PanelRoot"]
-offset_left = 684.0
+offset_left = 596.0
 offset_top = 30.0
 offset_right = 972.0
 offset_bottom = 54.0
@@ -125,19 +125,19 @@ mouse_filter = 2
 
 [node name="DoiLabel" type="Label" parent="Root/PanelRoot/DossierContainer"]
 offset_right = 936.0
-offset_bottom = 52.0
+offset_bottom = 68.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
 theme_override_font_sizes/font_size = 14
-text = "DOI: 10.48550/arXiv.2026.ALPHA5-MEOWL"
+text = "ARQUIVO: REG-A5 // NEXUS-00"
 
 [node name="AgiLogLabel" type="Label" parent="Root/PanelRoot/DossierContainer"]
-offset_top = 60.0
+offset_top = 74.0
 offset_right = 612.0
-offset_bottom = 392.0
+offset_bottom = 408.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.345098, 0.94902, 0.529412, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "..."
 autowrap_mode = 3
 

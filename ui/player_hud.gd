@@ -30,6 +30,8 @@ const ICON_ROOT_CARD: Texture2D = preload("res://assets/sprites/ui/hud_icon_root
 const ICON_RESTORE_DRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_restore_drive.png")
 const ICON_RELIC_FALLBACK: Texture2D = preload("res://assets/sprites/ui/hud_icon_relic.png")
 const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collectibles/false_memory.png")
+const SFX_ITEM_PICKUP: AudioStream = preload("res://assets/audio/sfx/sfx_item_pickup.wav")
+const SFX_UI_CLICK: AudioStream = preload("res://assets/audio/sfx/sfx_ui_click.wav")
 
 @onready var _root: Control = $Root
 @onready var _battery_fill: ColorRect = $Root/BatteryGroup/BatteryTrack/BatteryFill
@@ -60,6 +62,8 @@ var _ending_three_active: bool = false
 var _clock_atlas: AtlasTexture = null
 var _signal_atlas: AtlasTexture = null
 var _memory_icon_atlas: AtlasTexture = null
+var _ui_sfx: AudioStreamPlayer = null
+var _pickup_sfx_frame: int = -1
 
 
 func _ready() -> void:
@@ -83,6 +87,7 @@ func _ready() -> void:
 	GameState.false_memory_collected.connect(_on_false_memory_collected)
 	GameState.inventory_changed.connect(_on_inventory_changed)
 	GameState.selected_item_changed.connect(_on_selected_item_changed)
+	GameState.relic_inspect_requested.connect(_on_relic_inspect_requested)
 	GameState.interaction_prompt_changed.connect(_on_interaction_prompt_changed)
 	GameState.ending_triggered.connect(_on_ending_triggered)
 
@@ -98,6 +103,7 @@ func _ready() -> void:
 		or GuideManager.is_terminated
 	)
 	visible = not GuideManager.is_terminated
+	_setup_audio_player()
 	_sync_all()
 
 
@@ -167,22 +173,27 @@ func _on_player_pulse_energy_changed(
 
 
 func _on_quantum_key_acquired() -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
 func _on_complementary_key_acquired() -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
 func _on_access_module_acquired() -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
 func _on_root_card_acquired() -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
 func _on_restore_drive_acquired() -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
@@ -194,14 +205,17 @@ func _on_interaction_prompt_changed(is_visible: bool, prompt_text: String) -> vo
 
 
 func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _total: int) -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
 func _on_relic_collected(_relic_id: StringName, _relic_data: Dictionary, _total: int) -> void:
+	_play_pickup_sfx(-2.5)
 	_sync_key_items()
 
 
 func _on_false_memory_collected(_memory_id: StringName, _total: int) -> void:
+	_play_pickup_sfx(-3.5)
 	_sync_key_items()
 
 
@@ -209,8 +223,34 @@ func _on_inventory_changed() -> void:
 	_sync_key_items()
 
 
-func _on_selected_item_changed(_selected_entry: Dictionary, _selected_index: int, _total_items: int) -> void:
+func _on_selected_item_changed(_selected_entry: Dictionary, _selected_index: int, total_items: int) -> void:
+	if total_items > 0 and Engine.get_process_frames() != _pickup_sfx_frame:
+		_play_ui_sfx(SFX_UI_CLICK, -5.0)
 	_sync_key_items()
+
+
+func _on_relic_inspect_requested(_relic_id: StringName, _relic_data: Dictionary) -> void:
+	_play_ui_sfx(SFX_UI_CLICK, -4.0)
+
+
+func _setup_audio_player() -> void:
+	_ui_sfx = AudioStreamPlayer.new()
+	_ui_sfx.name = "HudSfxPlayer"
+	_ui_sfx.bus = &"SFX"
+	add_child(_ui_sfx)
+
+
+func _play_pickup_sfx(vol_db: float = -2.5) -> void:
+	_pickup_sfx_frame = Engine.get_process_frames()
+	_play_ui_sfx(SFX_ITEM_PICKUP, vol_db)
+
+
+func _play_ui_sfx(stream: AudioStream, vol_db: float = -3.0) -> void:
+	if _ui_sfx == null or stream == null:
+		return
+	_ui_sfx.stream = stream
+	_ui_sfx.volume_db = vol_db
+	_ui_sfx.play()
 
 
 func _sync_key_items() -> void:

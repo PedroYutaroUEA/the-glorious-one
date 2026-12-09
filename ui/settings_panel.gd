@@ -4,6 +4,8 @@ extends Control
 signal closed()
 signal settings_updated()
 
+const SFX_UI_CLICK: AudioStream = preload("res://assets/audio/sfx/sfx_ui_click.wav")
+
 @onready var _master_slider: HSlider = $PanelRoot/MasterSlider
 @onready var _master_value: Label = $PanelRoot/MasterValue
 @onready var _sfx_slider: HSlider = $PanelRoot/SfxSlider
@@ -11,6 +13,8 @@ signal settings_updated()
 @onready var _fullscreen_check: CheckButton = $PanelRoot/FullscreenCheck
 @onready var _debug_check: CheckButton = $PanelRoot/DebugCanvasCheck
 @onready var _back_button: Button = $PanelRoot/BackButton
+
+var _ui_sfx: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -28,6 +32,14 @@ func _ready() -> void:
 
 	if OS.has_feature("web"):
 		_fullscreen_check.disabled = true
+
+	_ui_sfx = AudioStreamPlayer.new()
+	_ui_sfx.name = "SettingsSfxPlayer"
+	_ui_sfx.bus = &"SFX"
+	_ui_sfx.process_mode = Node.PROCESS_MODE_ALWAYS
+	_ui_sfx.stream = SFX_UI_CLICK
+	_ui_sfx.volume_db = -4.5
+	add_child(_ui_sfx)
 
 	sync_from_save_manager()
 
@@ -52,6 +64,8 @@ func _on_master_slider_changed(value: float) -> void:
 func _on_sfx_slider_changed(value: float) -> void:
 	_sfx_value.text = "%d%%" % int(roundf(value))
 	SaveManager.set_sfx_volume(value / 100.0, true)
+	if _ui_sfx != null and not _ui_sfx.playing:
+		_ui_sfx.play()
 	settings_updated.emit()
 
 

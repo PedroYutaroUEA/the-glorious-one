@@ -69,7 +69,7 @@ offset_bottom = 32.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.901961, 0.980392, 1, 1)
 theme_override_font_sizes/font_size = 13
-text = "INT. SINTÉTICA"
+text = "INTEGRIDADE"
 
 [node name="BatteryPercent" type="Label" parent="Root/BatteryGroup"]
 offset_left = 216.0
@@ -95,7 +95,6 @@ theme_override_font_sizes/font_size = 15
 text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
-horizontal_alignment = 2
 
 [node name="BatteryTrack" type="ColorRect" parent="Root/BatteryGroup"]
 offset_left = 72.0
@@ -283,7 +282,7 @@ theme_override_colors/font_color = Color(0.654902, 0.858824, 0.921569, 0.95)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.95)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 11
-text = "[X] Selecionar   [G] Soltar"
+text = "(inventário vazio)"
 
 [node name="ClockSignalGroup" type="Control" parent="Root"]
 offset_left = 932.0

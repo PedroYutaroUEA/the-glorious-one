@@ -2,8 +2,8 @@ class_name DataDocument
 extends CollectibleBase
 
 @export var document_id: StringName = &""
-@export var document_title: String = "Pendrive de Log #01 — Registro Biológico de Alpha-5"
-@export var document_doi: String = "10.48550/arXiv.2026.ALPHA5-DOC01"
+@export var document_title: String = "Cartucho BIO-01 — Registro Biológico de Alpha-5"
+@export var document_doi: String = "REG-A5 // BIO-01"
 
 @onready var _sprite: AnimatedSprite2D = $AnimatedSprite2D
 

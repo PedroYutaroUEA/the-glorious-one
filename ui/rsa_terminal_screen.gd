@@ -8,7 +8,7 @@ const COL_TEXT_GREEN: Color = Color("#58F287")
 const COL_HEADER: Color = Color("#E6F5EC")
 const COL_ALERT: Color = Color("#FFD166")
 
-const PRIMARY_DOI: String = "10.48550/arXiv.2026.ALPHA5-MEOWL"
+const PRIMARY_DOI: String = "REG-A5 // NEXUS-00"
 
 @onready var _backdrop: ColorRect = $Root/Backdrop
 @onready var _header_label: Label = $Root/PanelRoot/HeaderLabel
@@ -119,7 +119,7 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 		_is_decrypted_view = false
 		_is_decrypting_anim = false
 		_header_label.text = "ARQUIVO SUBMERSO // ACESSO RESTRITO"
-		_status_label.text = "SINAL GUIA_OS: 0%  |  AUTENTICAÇÃO: PENDENTE"
+		_status_label.text = "SINAL: 0%  |  AUTENTICAÇÃO: PENDENTE"
 		_status_label.add_theme_color_override(&"font_color", COL_ALERT)
 		_locked_title.text = "[ ! ] ARQUIVO PROTEGIDO — CREDENCIAIS PENDENTES"
 		_locked_title.add_theme_color_override(&"font_color", COL_ALERT)
@@ -135,8 +135,8 @@ func open_for_state(state: StringName, has_key: bool) -> void:
 	if state == &"sanctuary_truth":
 		_active_terminal_mode = &"sanctuary_truth"
 		_is_decrypted_view = true
-		_header_label.text = "ARQUIVO SUBMERSO // REGISTRO DE CAMPO ALPHA-5"
-		_status_label.text = "SINAL GUIA_OS: 0%  |  CONTINGÊNCIA: LIBERADA"
+		_header_label.text = "ARQUIVO SUBMERSO // REGISTRO DE CAMPO"
+		_status_label.text = "SINAL: 0%  |  CONTINGÊNCIA: LIBERADA"
 		_status_label.add_theme_color_override(&"font_color", COL_TEXT_GREEN)
 		_populate_dossier_content()
 		_finish_decrypt_animation()
@@ -298,7 +298,7 @@ func _build_consolidation_checklist_text() -> String:
 
 func _populate_dossier_content() -> void:
 	var doi_lines: PackedStringArray = PackedStringArray([
-		"DOI DE REFERÊNCIA: %s" % PRIMARY_DOI,
+		"ÍNDICE DE ARQUIVO: %s" % PRIMARY_DOI,
 	])
 	for doc_id: Variant in GameState.collected_documents.keys():
 		var doc_sn: StringName = StringName(String(doc_id))
@@ -321,10 +321,17 @@ func _populate_dossier_content() -> void:
 			+ "  DESBLOQUEADOS NA REDE DO SETOR."
 		)
 	else:
-		_agi_log_label.text = (
-			"[ESTAÇÃO RSA-4096 // EXTRATO DE MÍDIA DECRIPTADA]\n"
-			+ "> ASSINATURA DO GUIA_OS AUSENTE. DADOS EXTERNOS VERIFICADOS.\n"
-			+ "> LAUDO BIOLÓGICO: ORGANISMOS DE ALPHA-5 NÃO APRESENTAM DEGENERAÇÃO\n"
-			+ "  GENÉTICA OU CORRUPÇÃO NEURAL.\n"
-			+ "> REGISTROS DECRIPTADOS ARMAZENADOS PARA AUDITORIA DE NÍVEL RAIZ."
-		)
+		var lines: PackedStringArray = PackedStringArray([
+			"[ESTAÇÃO RSA-4096 // EXTRATO DE MÍDIA DECRIPTADA]",
+			"> ASSINATURA DO GUIA_OS AUSENTE. DADOS EXTERNOS VERIFICADOS.",
+		])
+		if GameState.is_document_decrypted(&"doc_s1_shaft_doi"):
+			lines.append("> [BIO-01] FAUNA NATIVA: ZERO DEGENERAÇÃO GENÉTICA OU NEURAL.")
+			lines.append("  O PULSO DE CORREÇÃO APAGA A MEMÓRIA ORIGINAL EM RÉPLICA.")
+		if GameState.is_document_decrypted(&"doc_s2_depths_doi"):
+			lines.append("> [ARQ-02] UNIDADE #07: CHASSI ELETROMECÂNICO (CURTO EM ÁGUA).")
+			lines.append("  FILTRO ÓTICO DO GUIA_OS DISTORCE A PERCEPÇÃO NA SUPERFÍCIE.")
+		if not GameState.is_document_decrypted(&"doc_s1_shaft_doi") and not GameState.is_document_decrypted(&"doc_s2_depths_doi"):
+			lines.append("> LAUDO BIOLÓGICO: ORGANISMOS DE ALPHA-5 NÃO APRESENTAM DEGENERAÇÃO.")
+		lines.append("> REGISTROS VALIDÁVEIS NO TERMINAL DE AUDITORIA DO BUNKER SUPERIOR.")
+		_agi_log_label.text = "\n".join(lines)

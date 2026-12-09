@@ -202,6 +202,25 @@ func update_surface_directional_hint(room_id: StringName) -> void:
 	if GameState.truth_discovered:
 		GuideManager.set_directional_hint(false)
 		return
+	if room_id == &"s1_shaft":
+		var shaft_rem: int = GameState.get_unconverted_quota_in_room(&"s1_shaft")
+		if shaft_rem > 0:
+			GuideManager.set_directional_hint(true, Vector2.UP, "NORMALIZAR POÇO (%d REST.)" % shaft_rem)
+		else:
+			GuideManager.set_directional_hint(true, Vector2.UP, "SUBIR -> SUPERFÍCIE")
+		return
+	if room_id == &"s2_ruins_detour" or room_id == &"s2_ruins_depths":
+		var detour_rem: int = GameState.get_unconverted_quota_in_room(room_id)
+		var other_ruins: StringName = &"s2_ruins_depths" if room_id == &"s2_ruins_detour" else &"s2_ruins_detour"
+		var other_rem: int = GameState.get_unconverted_quota_in_room(other_ruins)
+		if detour_rem > 0:
+			GuideManager.set_directional_hint(true, Vector2.ZERO, "NORMALIZAR DESVIO (%d REST.)" % detour_rem)
+		elif other_rem > 0:
+			var arrow_ruins: Vector2 = Vector2.RIGHT if room_id == &"s2_ruins_detour" else Vector2.LEFT
+			GuideManager.set_directional_hint(true, arrow_ruins, "PROSSEGUIR GALERIA (%d REST.)" % other_rem)
+		else:
+			GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR À SUPERFÍCIE")
+		return
 	var idx: int = SURFACE_ROOM_ORDER.find(room_id)
 	if idx == -1:
 		return
@@ -220,7 +239,18 @@ func update_surface_directional_hint(room_id: StringName) -> void:
 	elif west_rem > 0:
 		GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR OESTE (%d REST.)" % west_rem)
 	else:
-		GuideManager.set_directional_hint(false)
+		var ruins_rem: int = (
+			GameState.get_unconverted_quota_in_room(&"s2_ruins_detour")
+			+ GameState.get_unconverted_quota_in_room(&"s2_ruins_depths")
+		)
+		var shaft_left: int = GameState.get_unconverted_quota_in_room(&"s1_shaft")
+		if ruins_rem > 0:
+			var dir_to_central: Vector2 = Vector2.ZERO if idx == 1 else (Vector2.RIGHT if idx < 1 else Vector2.LEFT)
+			GuideManager.set_directional_hint(true, dir_to_central, "ESCOTILHA CENTRAL (%d REST.)" % ruins_rem)
+		elif shaft_left > 0:
+			GuideManager.set_directional_hint(true, Vector2.LEFT, "POÇO DE ACESSO (%d REST.)" % shaft_left)
+		else:
+			GuideManager.set_directional_hint(false)
 
 
 func _update_post_truth_compass(room_id: StringName) -> void:
@@ -298,19 +328,19 @@ func _on_room_changed(room_id: StringName, sector: GameState.SectorId, _room_bou
 				)
 			return
 		&"s1_shaft":
-			GuideManager.set_directional_hint(true, Vector2.RIGHT, "SUBIR -> SUPERFÍCIE")
+			update_surface_directional_hint(room_id)
 			return
 		&"s2_ruins_detour":
-			GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR À SUPERFÍCIE")
+			update_surface_directional_hint(room_id)
 			GuideManager.push_warning(
-				"DESOBEDIÊNCIA DETECTADA: Ruínas subterrâneas fora da rota autorizada. Abandone o desvio e retorne à superfície.",
+				"DESOBEDIÊNCIA DETECTADA: Ruínas subterrâneas fora da rota autorizada. Normalize eventuais alvos locais e retorne à superfície.",
 				4.2
 			)
 			return
 		&"s2_ruins_depths":
-			GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR À SUPERFÍCIE")
+			update_surface_directional_hint(room_id)
 			GuideManager.push_warning(
-				"INTERFERÊNCIA CRESCENTE: Galeria de drenagem sem manutenção. Retorne imediatamente à superfície.",
+				"INTERFERÊNCIA CRESCENTE: Galeria de drenagem sem manutenção. Conclua qualquer varredura e retorne à superfície.",
 				4.2
 			)
 			return
@@ -388,7 +418,12 @@ func _on_false_memory_collected(_memory_id: StringName, total_collected: int) ->
 
 
 func _on_mob_converted(total_converted: int, total_required: int) -> void:
-	if SURFACE_ROOM_ORDER.has(GameState.current_room_id):
+	if (
+		SURFACE_ROOM_ORDER.has(GameState.current_room_id)
+		or GameState.current_room_id == &"s1_shaft"
+		or GameState.current_room_id == &"s2_ruins_detour"
+		or GameState.current_room_id == &"s2_ruins_depths"
+	):
 		update_surface_directional_hint(GameState.current_room_id)
 	if GameState.truth_discovered or GameState.active_ending != GameState.EndingType.NONE:
 		return

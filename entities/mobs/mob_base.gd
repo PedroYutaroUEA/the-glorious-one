@@ -7,6 +7,7 @@ signal state_changed(old_state: StringName, new_state: StringName)
 const MOB_SHADER: Shader = preload("res://shaders/mob_appearance.gdshader")
 const RAMP_LUT: Texture2D = preload("res://assets/sprites/mobs/mob_gradient_ramps.png")
 const CLONE_FRAMES: SpriteFrames = preload("res://assets/sprites/player/meowl_clone_frames.tres")
+const SFX_MOB_CONVERT: AudioStream = preload("res://assets/audio/sfx/sfx_mob_convert.wav")
 
 @export_group("Appearance Permutation")
 ## 0 derives a deterministic seed from GameState.world_seed + node name + initial position.
@@ -52,6 +53,7 @@ var _ending_three_active: bool = false
 var _preview_climate_override: int = 0 # 0 = follow autoloads, 1 = Day, 2 = Night, 3 = Fim 3
 var _hit_tween: Tween = null
 var _resolved_id: StringName = &""
+var _convert_sfx: AudioStreamPlayer2D = null
 
 
 func _ready() -> void:
@@ -78,6 +80,7 @@ func _ready() -> void:
 	_sync_corruption_shader()
 	_on_mob_ready()
 	_resolved_id = resolve_persistent_id()
+	_setup_audio_player()
 	_restore_persistent_state()
 
 
@@ -104,10 +107,22 @@ func _physics_process(delta: float) -> void:
 func receive_correction_pulse(_origin: Vector2) -> void:
 	if not is_converted:
 		_apply_converted_visuals()
+		if _convert_sfx != null:
+			_convert_sfx.play()
 		GameState.mark_mob_converted(get_persistent_id(), global_position, facing_direction)
 		converted_to_clone.emit(self)
 
 	_play_conversion_feedback()
+
+
+func _setup_audio_player() -> void:
+	_convert_sfx = AudioStreamPlayer2D.new()
+	_convert_sfx.name = "ConvertSfxPlayer"
+	_convert_sfx.bus = &"SFX"
+	_convert_sfx.stream = SFX_MOB_CONVERT
+	_convert_sfx.volume_db = -2.5
+	_convert_sfx.max_distance = 520.0
+	add_child(_convert_sfx)
 
 
 func resolve_persistent_id() -> StringName:

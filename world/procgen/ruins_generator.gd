@@ -8,6 +8,8 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 	var wall_t: int = maxi(int(options.get("wall_thickness_tiles", 2)), ProcGenCore.MIN_SOLID_THICKNESS)
 	var loop_chance: float = clampf(float(options.get("loop_chance", 0.18)), 0.0, 0.5)
 	var enable_water: bool = bool(options.get("enable_water", false))
+	var max_water_basins: int = maxi(int(options.get("max_water_basins", 4)), 1)
+	var max_mobs: int = maxi(int(options.get("max_mobs", 6)), 1)
 	var fg_override: int = int(options.get("fg_profile_override", -1))
 
 	var is_shaft_layout: bool = (w == ProcGenCore.SCREEN_TILES_W and h > ProcGenCore.SCREEN_TILES_H)
@@ -100,7 +102,8 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 			row_spans,
 			entry_zones,
 			key_cell,
-			rng
+			rng,
+			max_water_basins
 		)
 		one_way_grid = ProcGenCore.build_one_way_grid(w, h, platforms)
 
@@ -133,7 +136,7 @@ static func generate(seed: int, options: Dictionary = {}) -> ProcGenCore.ProcGen
 		entry_zones,
 		reach.get("primary_dist", {}),
 		rng,
-		3,
+		max_mobs,
 		3
 	)
 	reach.erase("primary_dist")
@@ -593,7 +596,8 @@ static func _add_flat_drainage_basins(
 	row_spans: Array[Vector2i],
 	entry_zones: Dictionary,
 	key_cell: Vector2i,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	max_basins: int = 4
 ) -> void:
 	# Place 1..2 shallow level-floor containment basins on bottom-row cells (or wide cells)
 	# by raising 2-tile-wide curbs on left/right so the submerged floor remains completely flat
@@ -622,10 +626,8 @@ static func _add_flat_drainage_basins(
 
 	var placed: int = 0
 	for mc: Vector2i in candidates:
-		if placed >= 2:
+		if placed >= max_basins:
 			break
-		if placed >= 1 and rng.randf() < 0.45:
-			continue
 		var xs: Vector2i = col_spans[mc.x]
 		var ys: Vector2i = row_spans[mc.y]
 		# Check floor is solid under entire cell (no vertical shaft carved through floor)
@@ -663,12 +665,13 @@ static func _add_flat_drainage_basins(
 		for wx: int in range(wx0, wx1 + 1):
 			ProcGenCore.set_cell(water_mask, w, h, wx, ys.y, 1)
 
-		if wx1 - wx0 + 1 >= 3:
-			var pw: int = wx1 - wx0 + 1
+		if wx1 - wx0 + 1 >= 5:
+			var pw: int = 2
+			var px: int = wx0 + ((wx1 - wx0 + 1 - pw) / 2)
 			var py: int = ys.y - 2
-			platforms.append({"start": Vector2i(wx0, py), "width": pw})
+			platforms.append({"start": Vector2i(px, py), "width": pw})
 			for dx: int in range(pw):
-				ProcGenCore.set_cell(one_way_occ, w, h, wx0 + dx, py, 1)
+				ProcGenCore.set_cell(one_way_occ, w, h, px + dx, py, 1)
 
 		var ow_grid: PackedByteArray = ProcGenCore.build_one_way_grid(w, h, platforms)
 		var extra: Array[Vector2i] = []
