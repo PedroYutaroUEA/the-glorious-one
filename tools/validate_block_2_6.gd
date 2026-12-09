@@ -135,7 +135,7 @@ func _run_tests() -> void:
 	TimeManager.set_phase(TimeManager.Phase.DAY)
 	await tree.process_frame
 
-	# 5. RSATerminalScreen locked vs decrypted & focus/pause cleanup
+	# 5. RSATerminalScreen locked vs decrypted & focus/pause cleanup (without HOSTILE shortcut)
 	rsa_screen.open_for_state(&"active", false)
 	_assert(rsa_screen.is_showing_locked() and tree.paused, "RSATerminalScreen opens locked when has_key=false and pauses tree")
 	rsa_screen.close_terminal()
@@ -146,18 +146,21 @@ func _run_tests() -> void:
 	_assert(rsa_screen.is_terminal_open() and tree.paused, "RSATerminalScreen consumes rsa_terminal_interacted decrypted signal")
 	rsa_screen._finish_decrypt_animation()
 	_assert(rsa_screen.is_showing_dossier(), "RSATerminalScreen shows DOI dossier + Gatoruja diagram")
+	_assert(rsa_screen.get_node_or_null(^"Root/PanelRoot/ConfrontButton") == null, "RSATerminalScreen no longer exposes ConfrontButton shortcut")
+	_assert(
+		rsa_screen._agi_log_label.text.find("SEM FOME") == -1
+		and rsa_screen._agi_log_label.text.find("CURTO-CIRCUITO") == -1,
+		"RSATerminalScreen uses production diegetic tone (no parenthetical spoilers)"
+	)
 	rsa_screen.close_terminal()
-	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Closing decrypted CRT (Retreat) restores unpaused state and null focus")
+	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Closing decrypted CRT restores unpaused state and null focus")
 	await tree.process_frame
-	_assert(not hostile_ctrl.is_encounter_active(), "Retreating from decrypted CRT does NOT auto-trigger HOSTILE")
+	_assert(not hostile_ctrl.is_encounter_active(), "Closing decrypted CRT does NOT trigger HOSTILE")
 
-	# Re-open decrypted CRT and explicitly choose Confront Guide -> Fim 3 boss fight
-	GameState.notify_rsa_terminal_interacted(&"s3_rsa_terminal", &"decrypted")
-	_assert(rsa_screen.is_showing_dossier() and rsa_screen.can_confront_guide(), "Re-opened decrypted CRT exposes explicit Confront action")
-	_assert(rsa_screen.confront_guide(), "Explicit confront_guide() closes CRT and requests HOSTILE mode")
-	_assert(not rsa_screen.is_terminal_open() and not tree.paused and get_viewport().gui_get_focus_owner() == null, "Confronting Guide restores unpaused state and null focus")
+	# Trigger Fim 3 boss fight via GuideManager (no CRT shortcut)
+	GuideManager.trigger_hostile_mode(Vector2.ZERO)
 
-	# Wait for deferred trigger_hostile_mode
+	# Wait for deferred trigger_hostile_mode / signal delivery
 	await tree.process_frame
 	await tree.process_frame
 
@@ -220,17 +223,14 @@ func _run_tests() -> void:
 	core.receive_correction_pulse(origin)
 	await tree.process_frame
 	_assert(not hostile_ctrl.is_encounter_active() and hostile_ctrl.get_active_minions().is_empty(), "Core pulse #4 destroys Core and shatters remaining popups")
-	_assert(ending_screen.visible, "Destroying Core starts simulated GUIA_OS.exe shutdown screen")
+	_assert(not ending_screen.visible, "Destroying Core does NOT open any popup immediately")
 
-	# 7. Simulated GUIA_OS.exe termination & Clean Ending 3 verification
-	ending_screen.finish_immediately_for_test()
-	await tree.process_frame
+	# 7. Post-Guide death state: Guide terminated, all Guide/Player GUI hidden, true colors NOT revealed yet
 	_assert(GuideManager.is_terminated, "GuideManager.is_terminated == true")
-	_assert(GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE, "GameState.active_ending == PROTOCOL_RUPTURE")
-	_assert(not guide_overlay.visible, "GuideOverlay turned OFF in Ending 3")
-	_assert(not guide_hud.is_dialog_visible(), "GuideHUD hidden in Ending 3")
-	_assert(sector_parallax.current_climate_label == "FIM 3 (#FFFFFF)", "SectorParallax switched to FIM 3 (#FFFFFF)")
-	_assert(ending_screen.is_clean_card_visible(), "Clean Ending 3 card visible")
+	_assert(not guide_overlay.visible, "GuideOverlay turned OFF when Guide dies")
+	_assert(not guide_hud.visible and not guide_hud.is_dialog_visible(), "GuideHUD hidden when Guide dies")
+	_assert(not player_hud.visible, "PlayerHUD hidden when Guide dies")
+	_assert(sector_parallax.current_climate_label != "FIM 3 (#FFFFFF)", "World does NOT reveal #FFFFFF colors yet upon Guide death")
 
 	# Verify Guide stays terminated across room/phase changes
 	TimeManager.set_phase(TimeManager.Phase.NIGHT)
@@ -238,10 +238,16 @@ func _run_tests() -> void:
 	await tree.process_frame
 	_assert(GuideManager.is_terminated and GuideManager.is_offline, "Guide stays permanently terminated after room/phase changes")
 
-	# Verify [Explorar Alpha-5] restores full unpaused player control
-	ending_screen._on_explore_pressed()
+	# 8. Critical Crash Window at 100% Nexus completion
+	GameState.mark_nexus_restoration_completed()
+	ending_screen.suppress_quit_for_test = true
+	ending_screen.present_critical_crash_ending()
 	await tree.process_frame
-	_assert(not tree.paused and not ending_screen.visible and get_viewport().gui_get_focus_owner() == null, "Explore button unpauses, hides card, and leaves focus clean")
+	_assert(sector_parallax.current_climate_label == "FIM 3 (#FFFFFF)", "SectorParallax switches to FIM 3 (#FFFFFF) at 100% completion")
+	_assert(ending_screen.is_crash_visible() and is_equal_approx(ending_screen._white_overlay.color.a, 0.35), "Critical crash ending shows 35% white overlay and crash window")
+	ending_screen._on_terminate_pressed()
+	await tree.process_frame
+	_assert(not GuideManager.is_terminated and GameState.nexus_restoration_percent == 0, "Encerrar Programa resets game state cleanly")
 
 	# Summary
 	if _failures.is_empty():

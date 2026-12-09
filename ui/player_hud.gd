@@ -23,8 +23,11 @@ const PULSE_TRACK_WIDTH: float = 216.0
 const SOLAR_TRACK_WIDTH: float = 126.0
 
 const ICON_QUANTUM_KEY: Texture2D = preload("res://assets/sprites/ui/hud_icon_quantum_key.png")
+const ICON_COMPLEMENTARY_KEY: Texture2D = preload("res://assets/sprites/ui/hud_icon_complementary_key.png")
 const ICON_PENDRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_pendrive.png")
 const ICON_ACCESS_MODULE: Texture2D = preload("res://assets/sprites/ui/hud_icon_access_module.png")
+const ICON_ROOT_CARD: Texture2D = preload("res://assets/sprites/ui/hud_icon_root_card.png")
+const ICON_RESTORE_DRIVE: Texture2D = preload("res://assets/sprites/ui/hud_icon_restore_drive.png")
 const ICON_RELIC_FALLBACK: Texture2D = preload("res://assets/sprites/ui/hud_icon_relic.png")
 const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collectibles/false_memory.png")
 
@@ -49,6 +52,7 @@ const TEX_FALSE_MEMORY_SHEET: Texture2D = preload("res://assets/sprites/collecti
 @onready var _signal_block: Control = $Root/ClockSignalGroup/SignalBlock
 @onready var _signal_icon: TextureRect = $Root/ClockSignalGroup/SignalBlock/SignalIcon
 @onready var _signal_label: Label = $Root/ClockSignalGroup/SignalBlock/SignalLabel
+@onready var _interaction_prompt_label: Label = $Root/InteractionPromptLabel
 
 var _current_hp_ratio: float = 1.0
 var _pulse_clock: float = 0.0
@@ -70,12 +74,16 @@ func _ready() -> void:
 	GameState.player_stamina_changed.connect(_on_player_stamina_changed)
 	GameState.player_pulse_energy_changed.connect(_on_player_pulse_energy_changed)
 	GameState.quantum_key_acquired.connect(_on_quantum_key_acquired)
+	GameState.complementary_key_acquired.connect(_on_complementary_key_acquired)
 	GameState.access_module_acquired.connect(_on_access_module_acquired)
+	GameState.root_card_acquired.connect(_on_root_card_acquired)
+	GameState.restore_drive_acquired.connect(_on_restore_drive_acquired)
 	GameState.document_collected.connect(_on_document_collected)
 	GameState.relic_collected.connect(_on_relic_collected)
 	GameState.false_memory_collected.connect(_on_false_memory_collected)
 	GameState.inventory_changed.connect(_on_inventory_changed)
 	GameState.selected_item_changed.connect(_on_selected_item_changed)
+	GameState.interaction_prompt_changed.connect(_on_interaction_prompt_changed)
 	GameState.ending_triggered.connect(_on_ending_triggered)
 
 	TimeManager.time_updated.connect(_on_time_updated)
@@ -89,6 +97,7 @@ func _ready() -> void:
 		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
 		or GuideManager.is_terminated
 	)
+	visible = not GuideManager.is_terminated
 	_sync_all()
 
 
@@ -161,8 +170,27 @@ func _on_quantum_key_acquired() -> void:
 	_sync_key_items()
 
 
+func _on_complementary_key_acquired() -> void:
+	_sync_key_items()
+
+
 func _on_access_module_acquired() -> void:
 	_sync_key_items()
+
+
+func _on_root_card_acquired() -> void:
+	_sync_key_items()
+
+
+func _on_restore_drive_acquired() -> void:
+	_sync_key_items()
+
+
+func _on_interaction_prompt_changed(is_visible: bool, prompt_text: String) -> void:
+	if _interaction_prompt_label == null:
+		return
+	_interaction_prompt_label.visible = is_visible and not prompt_text.is_empty()
+	_interaction_prompt_label.text = prompt_text if is_visible else ""
 
 
 func _on_document_collected(_doc_id: StringName, _title: String, _doi: String, _total: int) -> void:
@@ -245,10 +273,16 @@ func _resolve_item_icon(item_type: StringName, meta: Dictionary) -> Texture2D:
 	match item_type:
 		&"quantum_key":
 			return ICON_QUANTUM_KEY
+		&"complementary_key":
+			return ICON_COMPLEMENTARY_KEY
 		&"data_document":
 			return ICON_PENDRIVE
 		&"access_module":
 			return ICON_ACCESS_MODULE
+		&"root_card":
+			return ICON_ROOT_CARD
+		&"restore_drive":
+			return ICON_RESTORE_DRIVE
 		&"false_memory":
 			return _memory_icon_atlas
 		&"narrative_relic":
@@ -265,10 +299,16 @@ func _resolve_item_tag(item_type: StringName) -> String:
 	match item_type:
 		&"quantum_key":
 			return "CHAVE"
+		&"complementary_key":
+			return "CHAVE-2"
 		&"data_document":
 			return "DOC"
 		&"access_module":
 			return "ACESSO"
+		&"root_card":
+			return "ROOT"
+		&"restore_drive":
+			return "PURGE"
 		&"false_memory":
 			return "MEMÓRIA"
 		&"narrative_relic":
@@ -278,10 +318,12 @@ func _resolve_item_tag(item_type: StringName) -> String:
 
 func _resolve_item_color(item_type: StringName) -> Color:
 	match item_type:
-		&"quantum_key":
+		&"quantum_key", &"complementary_key":
 			return COLOR_CHARGE_HIGH
-		&"data_document":
+		&"data_document", &"restore_drive":
 			return COLOR_DOC_ACTIVE
+		&"root_card":
+			return Color("#FF6B8B")
 		&"access_module", &"narrative_relic":
 			return COLOR_RELIC_ACTIVE
 		&"false_memory":
@@ -332,6 +374,7 @@ func _on_guide_mode_changed(_new_mode: GuideManager.GuideMode) -> void:
 
 func _on_guide_os_terminated() -> void:
 	_ending_three_active = true
+	visible = false
 	_sync_clock(TimeManager.get_normalized_time(), TimeManager.current_phase)
 	_sync_signal()
 

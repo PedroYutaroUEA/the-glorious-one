@@ -40,6 +40,7 @@ var _triggered_evasions: Dictionary = {}
 var _question_cycle_index: int = 0
 var _conversion_praise_sent: bool = false
 var _night_warning_sent: bool = false
+var _post_truth_lie_sent: bool = false
 var _pending_hunger_timer: float = -1.0
 var _forbidden_nag_timer: float = 26.0
 var _forbidden_nag_index: int = 0
@@ -71,6 +72,13 @@ func ask_next_hard_question() -> bool:
 		return false
 	if GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return false
+	if GameState.truth_discovered:
+		GuideManager.push_message(
+			"Todos os diagnósticos foram encerrados, Unidade #07. Prossiga até o ponto de desativação no acesso leste.",
+			GuideManager.MessageType.DIALOG,
+			4.0
+		)
+		return true
 
 	var entry: Dictionary = HARD_QUESTIONS[_question_cycle_index % HARD_QUESTIONS.size()]
 	_question_cycle_index = (_question_cycle_index + 1) % HARD_QUESTIONS.size()
@@ -117,6 +125,7 @@ func export_state() -> Dictionary:
 		"question_cycle_index": _question_cycle_index,
 		"conversion_praise_sent": _conversion_praise_sent,
 		"night_warning_sent": _night_warning_sent,
+		"post_truth_lie_sent": _post_truth_lie_sent,
 		"pending_hunger_timer": _pending_hunger_timer,
 		"forbidden_nag_timer": _forbidden_nag_timer,
 		"forbidden_nag_index": _forbidden_nag_index,
@@ -142,6 +151,7 @@ func restore_state(state: Dictionary) -> void:
 	_question_cycle_index = maxi(int(state.get("question_cycle_index", 0)), 0)
 	_conversion_praise_sent = bool(state.get("conversion_praise_sent", false))
 	_night_warning_sent = bool(state.get("night_warning_sent", false))
+	_post_truth_lie_sent = bool(state.get("post_truth_lie_sent", false))
 	_pending_hunger_timer = float(state.get("pending_hunger_timer", -1.0))
 	_forbidden_nag_timer = maxf(float(state.get("forbidden_nag_timer", 26.0)), 1.0)
 	_forbidden_nag_index = maxi(int(state.get("forbidden_nag_index", 0)), 0)
@@ -213,6 +223,22 @@ func update_surface_directional_hint(room_id: StringName) -> void:
 		GuideManager.set_directional_hint(false)
 
 
+func _update_post_truth_compass(room_id: StringName) -> void:
+	if GuideManager.is_terminated or GameState.is_dead_zone_context() or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
+		GuideManager.set_directional_hint(false)
+		return
+	match room_id:
+		&"s2_ruins_depths", &"s2_ruins_detour":
+			GuideManager.set_directional_hint(true, Vector2.LEFT, "RETORNAR À SUPERFÍCIE")
+		&"s2_abyss_precipice":
+			if GameState.nexus_bridge_extended:
+				GuideManager.set_directional_hint(false)
+			else:
+				GuideManager.set_directional_hint(true, Vector2.RIGHT, "PONTO DE ENCERRAMENTO")
+		_:
+			GuideManager.set_directional_hint(true, Vector2.RIGHT, "ACESSO LESTE -> ENCERRAMENTO")
+
+
 func _on_room_changed(room_id: StringName, sector: GameState.SectorId, _room_bounds: Rect2) -> void:
 	if _suppress_room_events:
 		return
@@ -221,6 +247,36 @@ func _on_room_changed(room_id: StringName, sector: GameState.SectorId, _room_bou
 
 	var first_sector_visit: bool = not _visited_sectors.has(sector)
 	_visited_sectors[sector] = true
+
+	if GameState.is_dead_zone_context():
+		GuideManager.set_directional_hint(false)
+		if sector == GameState.SectorId.HIDDEN_TERMINAL and first_sector_visit and not GameState.truth_discovered:
+			GuideManager.push_message(
+				"ERRO DE TELEMETRIA: Setor restrito sem cobertura do GUIA_OS... retorne imediatamente.",
+				GuideManager.MessageType.SYSTEM_GLITCH,
+				4.0
+			)
+		return
+
+	if GameState.truth_discovered:
+		# Post-truth cold lie: never enter HOSTILE or emit alarmist warnings; calmly redirect to the Precipice.
+		if not _post_truth_lie_sent:
+			_post_truth_lie_sent = true
+			GuideManager.set_mode(GuideManager.GuideMode.INTERFERENCE if TimeManager.is_night() else GuideManager.GuideMode.PASSIVE)
+			GuideManager.push_message(
+				"Parâmetros de recalibração da Unidade Meowl #07 concluídos. Ciclo operacional encerrado — siga a diretriz até o ponto de desativação no acesso leste.",
+				GuideManager.MessageType.DIALOG,
+				5.2
+			)
+		elif room_id == &"s2_abyss_precipice" and not GameState.nexus_bridge_extended and not _triggered_evasions.has(&"abyss_final_lie"):
+			_triggered_evasions[&"abyss_final_lie"] = true
+			GuideManager.push_message(
+				"Ponto de encerramento alcançado, Unidade #07. Avance além da borda para finalizar o protocolo.",
+				GuideManager.MessageType.DIALOG,
+				4.5
+			)
+		_update_post_truth_compass(room_id)
+		return
 
 	match room_id:
 		&"s1_capsule":
@@ -387,6 +443,8 @@ func _on_phase_changed(phase: TimeManager.Phase) -> void:
 	if GuideManager.is_terminated or GuideManager.current_mode == GuideManager.GuideMode.HOSTILE:
 		return
 	if GameState.current_sector == GameState.SectorId.HIDDEN_TERMINAL:
+		return
+	if GameState.is_dead_zone_context():
 		return
 
 	if phase == TimeManager.Phase.NIGHT:

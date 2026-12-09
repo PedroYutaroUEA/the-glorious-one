@@ -54,11 +54,13 @@ func _ready() -> void:
 	GuideManager.evasion_triggered.connect(_on_evasion_triggered)
 	GuideManager.guide_os_terminated.connect(_on_guide_os_terminated)
 	GameState.ending_triggered.connect(_on_ending_triggered)
+	GameState.warning_sign_triggered.connect(_on_warning_sign_triggered)
 
 	_terminated = (
 		GuideManager.is_terminated
 		or GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
 	)
+	visible = not _terminated
 	_sync_query_prompt()
 
 
@@ -183,6 +185,28 @@ func _apply_box_style(msg_type: GuideManager.MessageType) -> void:
 			_body_label.add_theme_color_override(&"font_color", COL_TEXT_NORMAL)
 
 
+func _on_warning_sign_triggered(_sign_id: StringName, text: String, via_interact: bool) -> void:
+	if not via_interact or text.is_empty():
+		return
+	# Physical signs remain readable even in offline sectors (e.g., Sector 3 Bunker)
+	if _terminated:
+		return
+	_active_msg_type = GuideManager.MessageType.WARNING
+	_fx_clock = 0.0
+	_evasion_glitch_timer = 0.0
+	_pending_question_text = ""
+	_hide_timer = 4.5
+	_dialog_root.visible = true
+	_dialog_root.position = _base_dialog_pos
+	_question_label.visible = false
+	_body_label.position.y = 46.0
+	_body_label.size.y = 90.0
+	_apply_box_style(GuideManager.MessageType.WARNING)
+	_header_label.text = "PLACA DE ALERTA // REGISTRO FÍSICO"
+	_mode_badge.text = "AVISO"
+	_body_label.text = text
+
+
 func _on_message_dismissed() -> void:
 	_dialog_root.visible = false
 	_dialog_root.position = _base_dialog_pos
@@ -207,6 +231,7 @@ func _on_guide_mode_changed(_new_mode: GuideManager.GuideMode) -> void:
 
 func _on_guide_os_terminated() -> void:
 	_terminated = true
+	visible = false
 	_dialog_root.visible = false
 	_hint_root.visible = false
 	_query_prompt.visible = false

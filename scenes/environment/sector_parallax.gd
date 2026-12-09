@@ -70,6 +70,8 @@ var current_climate_label: String = "DAY (#CBD4CE)"
 var _pending_fg_profile: BaseRoom.FGProfile = BaseRoom.FGProfile.FG_BOX
 var _pending_room_sheltered: bool = false
 var _pending_variant_override: int = -1
+var _pending_use_tint_override: bool = false
+var _pending_tint_color: Color = Color.WHITE
 var _ending_three_active: bool = false
 var _modulate_tween: Tween = null
 
@@ -87,8 +89,8 @@ func _ready() -> void:
 	_calibrate_parallax_for_room(Rect2(0.0, 0.0, TILE_WIDTH, TILE_HEIGHT), _pending_fg_profile, 0)
 
 	TimeManager.phase_changed.connect(_on_time_phase_changed)
-	GuideManager.guide_os_terminated.connect(_on_guide_os_terminated)
 	GameState.ending_triggered.connect(_on_ending_triggered)
+	GameState.nexus_restoration_completed.connect(_on_nexus_restoration_completed)
 	if sync_with_game_state:
 		GameState.room_changed.connect(_on_room_changed)
 	if not RenderingServer.frame_pre_draw.is_connected(sync_to_camera):
@@ -96,7 +98,7 @@ func _ready() -> void:
 
 	_ending_three_active = (
 		GameState.active_ending == GameState.EndingType.PROTOCOL_RUPTURE
-		or GuideManager.is_terminated
+		or GameState.nexus_restoration_percent >= 100
 	)
 	_apply_climate_color(TimeManager.current_phase, true)
 	sync_to_camera()
@@ -135,9 +137,16 @@ func set_pending_foreground_profile(has_fg: bool, profile: BaseRoom.FGProfile) -
 	_pending_fg_profile = profile if has_fg else BaseRoom.FGProfile.NONE
 
 
-func set_pending_room_visual_context(is_sheltered: bool, variant_override: int = -1) -> void:
+func set_pending_room_visual_context(
+	is_sheltered: bool,
+	variant_override: int = -1,
+	use_tint_override: bool = false,
+	tint_color: Color = Color.WHITE
+) -> void:
 	_pending_room_sheltered = is_sheltered
 	_pending_variant_override = variant_override
+	_pending_use_tint_override = use_tint_override
+	_pending_tint_color = tint_color
 
 
 func apply_sector(
@@ -209,12 +218,13 @@ func _on_room_changed(room_id: StringName, sector: GameState.SectorId, room_boun
 			mapped_sector = 2
 		GameState.SectorId.HIDDEN_TERMINAL:
 			mapped_sector = 3
-			if room_bounds.size.x > TILE_WIDTH:
+			if room_bounds.size.x > TILE_WIDTH or room_bounds.size.y > TILE_HEIGHT:
 				tileable_bg = true
 
 	var is_tall: bool = room_bounds.size.y > TILE_HEIGHT + 0.5
 	apply_sector(mapped_sector, tileable_bg, room_seed, is_tall, _pending_room_sheltered, _pending_variant_override)
 	_calibrate_parallax_for_room(room_bounds, _pending_fg_profile, room_seed)
+	_apply_climate_color(TimeManager.current_phase, true)
 	sync_to_camera()
 
 
@@ -301,7 +311,7 @@ func _on_time_phase_changed(phase: TimeManager.Phase) -> void:
 	_apply_climate_color(phase, false)
 
 
-func _on_guide_os_terminated() -> void:
+func _on_nexus_restoration_completed() -> void:
 	_ending_three_active = true
 	_apply_climate_color(TimeManager.current_phase, false)
 
@@ -316,6 +326,9 @@ func _apply_climate_color(phase: TimeManager.Phase, instant: bool) -> void:
 	var target_color: Color = COLOR_ENDING_THREE
 	if _ending_three_active:
 		current_climate_label = "FIM 3 (#FFFFFF)"
+	elif _pending_use_tint_override:
+		target_color = _pending_tint_color
+		current_climate_label = "SANCTUARY (#%s)" % _pending_tint_color.to_html(false).to_upper()
 	elif phase == TimeManager.Phase.NIGHT:
 		target_color = COLOR_NIGHT
 		current_climate_label = "NIGHT (#5C6E9E)"

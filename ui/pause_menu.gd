@@ -20,6 +20,7 @@ var _ending_three: EndingThreeScreen = null
 var _ending_screen: EndingScreen = null
 var _transition_curtain: TransitionCurtain = null
 var _relic_inspect: RelicInspectScreen = null
+var _nexus_screen: NexusTerminalScreen = null
 
 
 func _ready() -> void:
@@ -47,21 +48,25 @@ func bind_modal_blockers(
 	ending_three: EndingThreeScreen,
 	ending_screen: EndingScreen,
 	curtain: TransitionCurtain,
-	relic_inspect: RelicInspectScreen = null
+	relic_inspect: RelicInspectScreen = null,
+	nexus_screen: NexusTerminalScreen = null
 ) -> void:
 	_rsa_screen = rsa_screen
 	_ending_three = ending_three
 	_ending_screen = ending_screen
 	_transition_curtain = curtain
 	_relic_inspect = relic_inspect
+	_nexus_screen = nexus_screen
 
 
 func is_escape_blocked() -> bool:
-	if LoadingScreen.is_loading():
+	if LoadingScreen.is_loading() or GameState.is_ending_sequence_active:
 		return true
 	if _relic_inspect != null and is_instance_valid(_relic_inspect) and _relic_inspect.is_inspect_open():
 		return true
 	if _rsa_screen != null and is_instance_valid(_rsa_screen) and _rsa_screen.is_terminal_open():
+		return true
+	if _nexus_screen != null and is_instance_valid(_nexus_screen) and _nexus_screen.is_terminal_open():
 		return true
 	if _ending_three != null and is_instance_valid(_ending_three) and _ending_three.visible:
 		return true

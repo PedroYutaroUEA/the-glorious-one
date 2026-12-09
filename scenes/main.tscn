@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://ui/ending_screen.tscn" id="15_ending_screen"]
 [ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="16_pause_menu"]
 [ext_resource type="PackedScene" path="res://ui/relic_inspect_screen.tscn" id="17_relic_inspect"]
+[ext_resource type="PackedScene" path="res://ui/nexus_terminal_screen.tscn" id="18_nexus_screen"]
 
 [node name="Main" type="Node2D" unique_id=267237155]
 script = ExtResource("1_world_controller_script")
@@ -125,6 +126,33 @@ has_foreground = true
 fg_profile = 3
 bg_variant_override = -1
 
+[node name="RoomS2TruthSanctuary" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(5616, 120)
+room_id = &"s2_truth_sanctuary"
+sector = 1
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = -1
+is_signal_dead_zone = true
+use_room_tint_override = true
+room_tint_color = Color(0.56, 0.65, 0.78, 1)
+
+[node name="RoomS2AbyssPrecipice" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(7488, -480)
+room_id = &"s2_abyss_precipice"
+sector = 1
+room_size = Vector2(864, 480)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = false
+fg_profile = 0
+bg_variant_override = -1
+use_room_tint_override = true
+room_tint_color = Color(0.44, 0.46, 0.5, 1)
+
 [node name="RoomS3BunkerCorridor" parent="Rooms" instance=ExtResource("3_base_room")]
 position = Vector2(3600, 560)
 room_id = &"s3_bunker_corridor"
@@ -145,6 +173,61 @@ is_sheltered = true
 use_procedural_gen = false
 has_foreground = true
 fg_profile = 3
+bg_variant_override = 0
+
+[node name="RoomS3UpperBunker" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(1584, 560)
+room_id = &"s3_upper_bunker"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 1
+
+[node name="RoomS3AuditVault" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(2592, 560)
+room_id = &"s3_audit_vault"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 0
+
+[node name="RoomS3NexusShaft" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(8496, -480)
+room_id = &"s3_nexus_shaft"
+sector = 3
+room_size = Vector2(432, 720)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 2
+bg_variant_override = 0
+
+[node name="RoomS3NexusCorridor" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(9072, 0)
+room_id = &"s3_nexus_corridor"
+sector = 3
+room_size = Vector2(864, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 3
+bg_variant_override = 1
+
+[node name="RoomS3NexusChamber" parent="Rooms" instance=ExtResource("3_base_room")]
+position = Vector2(10080, 0)
+room_id = &"s3_nexus_chamber"
+sector = 3
+room_size = Vector2(432, 240)
+is_sheltered = true
+use_procedural_gen = false
+has_foreground = true
+fg_profile = 1
 bg_variant_override = 0
 
 [node name="Player" parent="." unique_id=1020383970 instance=ExtResource("4_player")]
@@ -173,6 +256,8 @@ script = ExtResource("9_hostile_controller")
 
 [node name="RSATerminalScreen" parent="." unique_id=1310813720 instance=ExtResource("12_rsa_screen")]
 
+[node name="NexusTerminalScreen" parent="." instance=ExtResource("18_nexus_screen")]
+
 [node name="EndingThreeScreen" parent="." unique_id=1695112518 instance=ExtResource("13_ending_three")]
 
 [node name="EndingScreen" parent="." instance=ExtResource("15_ending_screen")]
@@ -185,9 +270,9 @@ visible = false
 
 [node name="DebugLabel" type="Label" parent="DebugCanvas" unique_id=9296322]
 offset_left = 14.0
-offset_top = 10.0
+offset_top = 6.0
 offset_right = 1266.0
-offset_bottom = 62.0
+offset_bottom = 58.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 15
